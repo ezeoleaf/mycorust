@@ -2,21 +2,23 @@
 
 A mycelium/hyphae growth simulation in Rust. Hyphae follow nutrient gradients, branch, form connections (anastomosis), avoid collisions, and leave fading trails. Features advanced network intelligence, weather simulation, adaptive growth, and memory systems.
 
-The growth engine lives in **`mycorust-core`**. The interactive UI and HTTP API live in **`mycorust`**. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/`** — see [IDEAS.md](IDEAS.md).
+The growth engine lives in **`mycorust-core`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps the engine for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/`** — see [IDEAS.md](IDEAS.md).
 
 **Three ways to play:**
 - **UI Mode**: Interactive visualization using Macroquad (default)
 - **Headless Mode**: HTTP API server for integration with custom visualization tools
-- **Web garden**: a cute in-browser grower in [`web/`](web/) (GitHub Pages via Actions)
+- **Web garden**: a cute in-browser grower in [`web/`](web/), running the same engine as WebAssembly (GitHub Pages via Actions)
 
 ### Web garden
 
 ```bash
+rustup target add wasm32-unknown-unknown   # once
+make web                                   # builds web/mycorust.wasm
 cd web
 python3 -m http.server 8765
 ```
 
-Open http://localhost:8765 — a spore lands and the mycelium starts growing. Tap to feed it crumbs. Pushing `web/` to `main` deploys it with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**.
+Open http://localhost:8765 — a spore lands and the mycelium starts growing. Tap to feed it crumbs. Add `?seed=42` to grow the same garden again. Pushing to `main` builds the engine and deploys the page with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
 
 ### Prerequisites
 
@@ -26,9 +28,23 @@ Open http://localhost:8765 — a spore lands and the mycelium starts growing. Ta
 
 #### UI Mode (Default)
 ```bash
-cargo run
+cargo run -p mycorust
 # or for better performance
-cargo run --release
+cargo run --release -p mycorust
+```
+
+Useful flags (after `--`):
+
+| Flag | Meaning |
+|------|---------|
+| `-c, --config <FILE>` | Load a YAML configuration instead of `config.yaml` / the defaults |
+| `--seed <N>` | Seed the random generator, so the same seed and config grow the same colony |
+| `--load <FILE>` | Continue from a snapshot saved with **F5** or `GET /snapshot` (not together with `--config`) |
+| `--warmup <STEPS>` | Run this many steps before the window opens / the server starts |
+| `--screenshot-after <FRAMES>` | UI only: save a screenshot after this many frames and exit |
+
+```bash
+cargo run --release -p mycorust -- --seed 42 --warmup 2000
 ```
 
 #### Headless Mode (HTTP API Server)
@@ -36,31 +52,35 @@ Run the simulation without a UI, exposing an HTTP API to access simulation state
 
 ```bash
 # Headless mode (no UI dependencies)
-cargo run --no-default-features -- --headless --port 8080
+cargo run -p mycorust --no-default-features -- --headless --port 8080
 
-# Headless mode with UI features compiled (but not used)
-cargo run --features ui -- --headless --port 8080
+# Headless mode with UI features compiled (but not used; no window opens)
+cargo run -p mycorust -- --headless --port 8080
 
 # Default port is 8080 if not specified
-cargo run --no-default-features -- --headless
+cargo run -p mycorust --no-default-features -- --headless
 ```
+
+The server listens on `127.0.0.1` only. Use `--host 0.0.0.0` to reach it from other machines, and `--allow-origin <ORIGIN>` (repeatable) to let a web page that is not served from localhost call it.
 
 The simulation runs automatically at ~60 FPS in the background. You can access the current state via HTTP endpoints (see [Headless Mode & API](#headless-mode--api) section below).
 
 ### Run Tests
 
 ```bash
-# Run all tests
-cargo test
+# Run all tests (engine, API, wasm wrapper, idea crates)
+cargo test --workspace
 
 # Run specific test
-cargo test test_simulation_creation
+cargo test -p mycorust-core test_simulation_creation
 
 # Run tests with output
-cargo test -- --nocapture
+cargo test --workspace -- --nocapture
 ```
 
 The simulation can be tested without requiring a graphics context, making it CI/CD friendly.
+
+`make fmt`, `make clippy` and `make test` run the same checks as CI. `make bench` times the engine on eight fixed seeds (`crates/mycorust-core/examples/bench.rs`) and prints ms/step and the end state per seed, which is handy for checking that an optimisation did not change behaviour.
 
 ### Features
 
@@ -91,7 +111,10 @@ The simulation can be tested without requiring a graphics context, making it CI/
 - Minimap overlay showing nutrients and live hyphae positions.
 - Pulsing, age-faded anastomosis connection visualization (toggle).
 - Adjustable simulation speed (0.1x to 10x) with visual feedback.
-- Performance optimizations: spatial hashing, FPS-based draw decimation, adaptive quality reduction.
+- Performance optimizations: spatial hashing, flat grids, heatmaps drawn as textures, trails baked into render-target layers.
+- **Species**: optional competing species with their own growth, branching, metabolism, uptake and chemotaxis; hyphae only fuse and share with their own kind (see [Species](#species)).
+- **Deterministic runs**: `--seed` reproduces a run; snapshots (**F5**, `GET /snapshot`, `--load`) save and continue one.
+- **Network graph**: optional recording of the network as a graph of nodes and edges (`record_graph`), served by `GET /graph`.
 - Scientific tweaks: Sobel chemotaxis and global tropism bias.
 
 #### Network Intelligence & Computation
@@ -130,17 +153,18 @@ The simulation can be tested without requiring a graphics context, making it CI/
   - **Growth Probability**: Predicted growth probability based on nutrients, moisture, and light (purple→pink gradient)
 - **Camera System**: Pan and zoom to explore the network at multiple scales (optional, disabled by default).
 - **Screenshot**: Capture high-resolution images of the simulation (P key).
+- **Snapshot**: Save the whole simulation to JSON (F5 key) and continue it later with `--load`.
 - **Spatial Culling**: Only visible objects are rendered for better performance.
 
 #### Headless Mode & API
 - **HTTP API Server**: Run the simulation without a UI, exposing REST endpoints
 - **Automatic Simulation**: Simulation runs continuously at ~60 FPS in the background
-- **JSON State Access**: Get full simulation state as JSON for custom visualization
+- **JSON State Access**: Get the simulation state as JSON for custom visualization (the heavy grids and trails only on request)
 - **Control via API**: Step, pause, reset, and query simulation state remotely
 - **No Graphics Dependencies**: Headless mode can run without macroquad/OpenGL
 
 #### Testing
-- Comprehensive test suite with 15+ validation tests
+- Engine test suite (39 tests) plus API and wasm-wrapper tests
 - Tests run without macroquad (no graphics context required)
 - Validates simulation state after multiple iterations
 - Tests energy levels, bounds checking, connections, memory, weather, and more
@@ -160,6 +184,8 @@ The simulation can be tested without requiring a graphics context, making it CI/
 - **T**: Add a nitrogen patch at mouse position
 - **Left Mouse Button**: Add a single sugar cell at mouse
 - **Right Mouse Button**: Add a single nitrogen cell at mouse
+- **P**: Take screenshot (saved as PNG with timestamp)
+- **F5**: Save a snapshot (`mycorust_snapshot_<timestamp>.json`); continue from it with `--load <FILE>`
 
 #### Speed Controls
 - **Shift+Left Arrow (←)**: Decrease simulation speed
@@ -172,7 +198,6 @@ The simulation can be tested without requiring a graphics context, making it CI/
 - **Middle Mouse Button / Space+Left Mouse**: Drag to pan
 - **Home**: Reset camera to default position and zoom
 - **C**: Toggle camera enabled/disabled
-- **P**: Take screenshot (saved as PNG with timestamp)
 
 #### Visualization Controls
 - **V**: Toggle enhanced visualization (age/flow/stress coloring)
@@ -181,7 +206,7 @@ The simulation can be tested without requiring a graphics context, making it CI/
 
 #### Heatmap Layers
 Toggleable heatmap overlays for visualizing different aspects of the simulation:
-- **N**: Toggle nutrients heatmap (default: on) - shows nutrient distribution
+- **W**: Toggle nutrients heatmap (default: on) - shows nutrient distribution
 - **U**: Toggle moisture heatmap - shows soil moisture levels (blue gradient)
 - **A**: Toggle age heatmap - shows hyphal age distribution (green→yellow→red)
 - **L**: Toggle flow heatmap - shows resource flow intensity (cyan→white)
@@ -200,37 +225,54 @@ When running in headless mode, the simulation exposes an HTTP API server that al
 #### Starting the Headless Server
 
 ```bash
-# Run headless mode (default port: 8080)
-cargo run --no-default-features -- --headless
+# Run headless mode (default: 127.0.0.1:8080)
+cargo run -p mycorust --no-default-features -- --headless
 
 # Specify custom port
-cargo run --no-default-features -- --headless --port 3000
+cargo run -p mycorust --no-default-features -- --headless --port 3000
+
+# Listen on every interface and let a page on another origin call the API
+cargo run -p mycorust --no-default-features -- --headless --host 0.0.0.0 --allow-origin https://example.com
+
+# Reproducible run, or continue a saved one
+cargo run -p mycorust --no-default-features -- --headless --seed 42
+cargo run -p mycorust --no-default-features -- --headless --load snapshot.json
 ```
 
 The server will start and print available endpoints. The simulation runs automatically in the background at ~60 FPS.
 
 #### API Endpoints
 
-All endpoints return JSON. CORS is enabled for cross-origin requests.
+All endpoints return JSON.
 
-##### `GET /state`
-Get the complete current simulation state.
+**Cross-origin requests**: browsers may call the API from pages served on `localhost`, `127.0.0.1` or `[::1]` (any port). Requests carrying any other `Origin` are answered with `403` unless that origin was passed with `--allow-origin`. Tools that send no `Origin` header (curl, scripts) are not affected.
 
-**Response**: Full `SimulationStateResponse` JSON containing:
-- `hyphae`: Array of all hyphae with positions, energy, age, strength, etc.
+##### `GET /state?include=…`
+Get the current simulation state.
+
+**Query Parameters**:
+- `include` (optional): comma-separated list of the heavy parts to add: `segments`, `nutrients`, `memory`, `obstacles`, or `all`. An unknown name is a `400`.
+
+**Response**: `SimulationStateResponse` JSON containing:
+- `hyphae`: Array of all hyphae with positions, energy, age, strength, species, etc.
 - `spores`: Array of all spores
 - `connections`: Network connections between hyphae
-- `segments`: Trail segments (for visualization)
 - `fruit_bodies`: Fruiting bodies
+- `weather`: Current weather conditions (temperature, humidity, rain, multipliers)
+- `stats`: Statistics (hyphae count, spores count, connections count, fruit count, avg energy, total energy, frame index, `species_counts`)
+
+and, only when asked for with `include`:
+- `segments`: Trail segments (for visualization)
 - `nutrients`: Sugar and nitrogen grids (2D arrays)
 - `nutrient_memory`: Memory grid (2D array)
 - `obstacles`: Obstacle grid (2D boolean array)
-- `weather`: Current weather conditions (temperature, humidity, rain, multipliers)
-- `stats`: Statistics (hyphae count, spores count, connections count, fruit count, avg energy, total energy, frame index)
+
+The default response is a few kilobytes; with `include=all` it is megabytes.
 
 **Example**:
 ```bash
 curl http://localhost:8080/state | jq '.stats'
+curl "http://localhost:8080/state?include=segments,nutrients" | jq '.segments | length'
 ```
 
 ##### `GET /stats`
@@ -247,9 +289,10 @@ curl http://localhost:8080/stats
 Manually step the simulation forward N times (default: 1).
 
 **Query Parameters**:
-- `steps` (optional): Number of steps to advance (default: 1)
+- `steps` (optional): Number of steps to advance (default: 1, at most 10,000 per request; more is a `400`)
+- `include` (optional): as for `/state`
 
-**Response**: Full `SimulationStateResponse` after stepping.
+**Response**: `SimulationStateResponse` after stepping.
 
 **Example**:
 ```bash
@@ -263,7 +306,7 @@ curl -X POST "http://localhost:8080/step?steps=10"
 ##### `POST /reset`
 Reset the simulation to its initial state.
 
-**Response**: Full `SimulationStateResponse` after reset.
+**Response**: `SimulationStateResponse` after reset (`include` works as for `/state`).
 
 **Example**:
 ```bash
@@ -290,11 +333,28 @@ Get the current simulation configuration.
 curl http://localhost:8080/config | jq '.grid_size'
 ```
 
+##### `GET /graph`
+Get the network as a graph: nodes (positions) and edges (hyphal segments and fusions). Empty unless `record_graph: true` is set in the configuration.
+
+**Example**:
+```bash
+curl http://localhost:8080/graph | jq '.nodes | length'
+```
+
+##### `GET /snapshot`
+Get the whole simulation (configuration and state) as JSON. Save it and continue later with `--load`. Snapshots include every trail segment, so they run to megabytes.
+
+**Example**:
+```bash
+curl http://localhost:8080/snapshot -o snapshot.json
+cargo run -p mycorust --no-default-features -- --headless --load snapshot.json
+```
+
 #### Example Usage
 
 ```bash
 # Start the headless server
-cargo run --no-default-features -- --headless
+cargo run -p mycorust --no-default-features -- --headless
 
 # In another terminal, query the state
 curl http://localhost:8080/state | jq '.stats.hyphae_count'
@@ -307,6 +367,9 @@ curl -X POST http://localhost:8080/pause
 
 # Step manually (even when paused, manual steps work)
 curl -X POST "http://localhost:8080/step?steps=5"
+
+# Step and get the trails and grids back too
+curl -X POST "http://localhost:8080/step?steps=5&include=all" | jq '.segments | length'
 
 # Resume (unpause)
 curl -X POST http://localhost:8080/pause
@@ -412,8 +475,10 @@ func main() {
 
 #### Integration Example (JavaScript/TypeScript)
 
+A page calling the API has to be served from localhost, or from an origin passed with `--allow-origin`.
+
 ```typescript
-// Fetch simulation state
+// Fetch simulation state (add ?include=segments,nutrients for trails and grids)
 const response = await fetch('http://localhost:8080/state');
 const state = await response.json();
 
@@ -445,7 +510,7 @@ await fetch('http://localhost:8080/step?steps=1', { method: 'POST' });
 
 ### Configuration
 
-The simulation uses a `SimulationConfig` struct for all parameters, located in `crates/mycorust-core/src/config.rs`. You can customize the simulation by creating a custom config:
+The simulation uses a `SimulationConfig` struct for all parameters, located in `crates/mycorust-core/src/config.rs`. The app reads `config.yaml` from the working directory (or the file given with `--config`); fields left out keep their defaults. From code, build a custom config:
 
 ```rust
 use mycorust_core::config::SimulationConfig;
@@ -535,6 +600,28 @@ let sim = Simulation::with_config(&mut rng, config);
 #### Trails
 - `max_segment_age: f32` — maximum age before segments are removed (default: 10.0)
 - `segment_age_increment: f32` — how fast segments age per frame (default: 0.01)
+- `record_segments: bool` — keep trail segments at all; turn off for long headless runs that do not draw them (default: true)
+
+#### Network Graph
+- `record_graph: bool` — record the network as a graph of nodes and edges, for `GET /graph` and the analysis in `metrics.rs` (default: false)
+- `graph_node_spacing: f32` — distance a tip travels between graph nodes (default: 2.0)
+
+#### Species
+- `species: Vec<SpeciesConfig>` — competing species; empty means a single species (default: empty)
+
+Each entry starts its own colony and has a `name` plus multipliers on the shared parameters, all defaulting to 1.0: `growth` (step size), `branching` (branch probability), `metabolism` (energy loss per step), `uptake` (nutrient absorbed per step) and `chemotaxis` (gradient steering strength). Hyphae only connect, fuse and share energy within their own species, so different species compete for the same soil. The UI colours each species differently and shows a count per species.
+
+```yaml
+species:
+  - name: Pioneer
+    growth: 1.3
+    metabolism: 1.2
+  - name: Forager
+    chemotaxis: 1.5
+    uptake: 1.2
+  - name: Weaver
+    branching: 1.4
+```
 
 #### Fruiting
 - `fruiting_min_hyphae: usize` — minimum hyphae count to spawn fruiting bodies (default: 12)
@@ -585,7 +672,7 @@ let sim = Simulation::with_config(&mut rng, config);
 - `moisture_decay_rate: f32` — rate of moisture evaporation (default: 0.999)
 - `moisture_rain_gain: f32` — moisture gain from rain (default: 0.05)
 - `moisture_growth_multiplier: f32` — how much moisture affects growth (default: 0.5)
-- `moisture_branching_multiplier: f32` — how much moisture affects branching (default: 0.3)
+- `moisture_branching_multiplier: f32` — how much moisture affects branching (default: 0.5)
 - `moisture_nutrient_multiplier: f32` — how much moisture affects nutrient availability (default: 0.4)
 
 #### Light Exposure System
@@ -612,13 +699,13 @@ The simulation includes a comprehensive test suite that can run without a graphi
 
 ```bash
 # Run all tests
-cargo test
+cargo test --workspace
 
 # Run specific test
-cargo test test_validation_after_100_iterations
+cargo test -p mycorust-core test_validation_after_100_iterations
 
 # Run tests with output
-cargo test -- --nocapture
+cargo test --workspace -- --nocapture
 ```
 
 #### Test Coverage
@@ -636,6 +723,11 @@ cargo test -- --nocapture
 - **Branching**: Tests branching behavior
 - **Fusion**: Tests fusion when enabled
 - **Validation**: Comprehensive validation after 100 iterations
+- **Invariants**: Checked on every step, at the hypha limit, and over a long run that the colony has to survive
+- **Snapshots**: A saved and reloaded simulation continues identically; bad input is rejected
+- **Species, Graph, Grid**: Species stay separate, the recorded graph covers the whole mycelium, flat grids index correctly
+- **API**: `include` parsing, the slim default state and the origin check (in `crates/mycorust`)
+- **Web engine**: the `myco_*` exports the page uses, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
 
 ### Notes
 
@@ -653,18 +745,29 @@ The simulation is a Cargo workspace:
 
 - **`crates/mycorust-core`** — headless engine (`Simulation`, nutrients, weather, `analyze()` metrics). No UI.
 - **`crates/mycorust`** — interactive Macroquad app and headless HTTP API.
+- **`crates/mycorust-wasm`** — the engine behind a small C ABI for the page in `web/` (built with `make web`).
 - **`ideas/*`** — small binaries that only depend on the core. Run with `cargo run -p mycorust-climate` (see [IDEAS.md](IDEAS.md)).
 
-`cargo run` still launches the interactive simulator (default workspace member).
+`cargo run -p mycorust` launches the interactive simulator. Plain `cargo build` / `cargo test` cover the app and the core; add `--workspace` for the wasm wrapper and the idea crates.
 
 #### Core (`mycorust-core`)
-- **`simulation.rs`** — `Simulation` / `SimulationState`, stepping, tests
-- **`config.rs`** — `SimulationConfig`
+- **`simulation/`** — `Simulation` / `SimulationState` and the step, split by concern:
+  - **`mod.rs`** — state, construction, the step loop, toggles and stats
+  - **`environment.rs`** — nutrients, moisture, light, zones, weather, density map, memory and signal decay
+  - **`growth.rs`** — tip movement, steering, branching, energy, senescence
+  - **`network.rs`** — fusion, anastomosis, flow along connections, pruning
+  - **`reproduction.rs`** — fruiting bodies and spores
+  - **`spatial.rs`** — spatial hash used for neighbour queries
+  - **`snapshot.rs`** — save / load as JSON
+  - **`tests.rs`**
+- **`config.rs`** — `SimulationConfig`, `SpeciesConfig`
+- **`grid.rs`** — `Grid<T>`, the flat 2D array behind every field
+- **`graph.rs`** — `MyceliumGraph`, the recorded network
 - **`hypha.rs`**, **`spore.rs`**, **`nutrients.rs`**, **`weather.rs`**, **`types.rs`**
 - **`metrics.rs`** — network fragmentation, resilience, shortest paths
 
 #### App (`mycorust`)
-- **`visualization.rs`**, **`controls.rs`**, **`camera.rs`** — UI only
+- **`visualization.rs`**, **`trails.rs`**, **`controls.rs`**, **`camera.rs`** — UI only (`trails.rs` bakes the fading trails into render-target layers)
 - **`api.rs`** — HTTP API for headless mode
 - **`main.rs`** — UI and headless entry points
 
@@ -678,7 +781,7 @@ The `Simulation` struct contains:
 
 #### UI Mode
 - If the window is too large, lower `grid_size` or `cell_size` in the config.
-- If performance is low, use `cargo run --release` and/or reduce `grid_size`. You can also toggle connections (X), minimap (M), enhanced visualization (V), or lower `max_segment_age`.
+- If performance is low, use `cargo run --release -p mycorust` and/or reduce `grid_size`. You can also toggle connections (X), minimap (M), enhanced visualization (V), or lower `max_segment_age`.
 - If trails overwhelm the scene, reduce `max_segment_age` or increase `segment_age_increment` in the config.
 - If hyphae grow too fast, reduce `branch_prob` or enable growth limits (`max_hyphae`).
 - If memory overlay is not visible, ensure `memory_enabled` is true and wait for hyphae to discover nutrients (memory accumulates over time).
@@ -690,11 +793,14 @@ The `Simulation` struct contains:
 - The simulation runs automatically in the background - you don't need to call `/step` unless you want manual control
 - Use `POST /pause` to pause the automatic simulation loop
 - The simulation respects the pause state, so paused simulations won't advance automatically
+- If a web page gets `403` from the API, its origin is not allowed: serve the page from localhost or start the server with `--allow-origin <ORIGIN>`
+- If another machine cannot connect, the server is only listening on `127.0.0.1`: start it with `--host 0.0.0.0`
+- If `segments`, `nutrients`, `nutrient_memory` or `obstacles` are missing from `/state`, ask for them with `?include=`
 
 #### General
 - If tests fail, check that all dependencies are installed: `cargo test --no-run` to verify compilation.
-- For headless mode without UI dependencies: `cargo run --no-default-features -- --headless`
-- For headless mode with UI features available: `cargo run --features ui -- --headless`
+- For headless mode without UI dependencies: `cargo run -p mycorust --no-default-features -- --headless`
+- For headless mode with UI features available: `cargo run -p mycorust -- --headless`
 
 ### License
 

@@ -1,10 +1,10 @@
 // Weather simulation - affects mycelium growth and behavior
 // Based on biological responses to environmental conditions
 
-use ::rand as external_rand;
-use external_rand::Rng;
+use rand::Rng;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Season {
     Spring,
     Summer,
@@ -13,7 +13,7 @@ pub enum Season {
 }
 
 /// Forced climate / stress events for experiments that treat mycelium as a sensor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EnvironmentalStress {
     Drought,
     Flood,
@@ -23,7 +23,7 @@ pub enum EnvironmentalStress {
 }
 
 /// Weather conditions that affect mycelium growth
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Weather {
     // Temperature in arbitrary units (0.0 = freezing, 1.0 = optimal, 2.0 = too hot)
     pub temperature: f32,
@@ -39,6 +39,12 @@ pub struct Weather {
     pub seasonal_cycle_enabled: bool,
 }
 
+impl Default for Weather {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Weather {
     pub fn new() -> Self {
         Self {
@@ -51,7 +57,7 @@ impl Weather {
             seasonal_cycle_enabled: true,
         }
     }
-    
+
     /// Get current season based on time
     pub fn get_season(&self) -> Season {
         if !self.seasonal_cycle_enabled {
@@ -70,7 +76,7 @@ impl Weather {
             Season::Winter
         }
     }
-    
+
     /// Get fruiting multiplier based on season
     /// Autumn = maximum fruiting, Spring = moderate, Summer/Winter = low
     pub fn fruiting_multiplier(&self) -> f32 {
@@ -78,17 +84,17 @@ impl Weather {
             return 1.0;
         }
         match self.get_season() {
-            Season::Spring => 0.6,  // Moderate fruiting
-            Season::Summer => 0.3,  // Low fruiting (drought stress)
-            Season::Autumn => 1.5,  // Maximum fruiting
-            Season::Winter => 0.2,  // Very low fruiting (dormancy)
+            Season::Spring => 0.6, // Moderate fruiting
+            Season::Summer => 0.3, // Low fruiting (drought stress)
+            Season::Autumn => 1.5, // Maximum fruiting
+            Season::Winter => 0.2, // Very low fruiting (dormancy)
         }
     }
 
     /// Update weather over time (simulates natural weather patterns)
     pub fn update(&mut self, dt: f32, rng: &mut impl Rng) {
         self.time += dt;
-        
+
         // Update season
         self.season = self.get_season();
         let cycle_pos = (self.time % 4.0) / 4.0;
@@ -130,9 +136,8 @@ impl Weather {
         let day_night_cycle = (self.time * 0.03).sin() * 0.1; // Day/night variation
         let random_variation = (rng.gen::<f32>() - 0.5) * 0.03; // Random fluctuations
         let target_temp = seasonal_temp + day_night_cycle;
-        self.temperature = (self.temperature * 0.998
-            + (target_temp + random_variation) * 0.002)
-            .clamp(0.3, 1.6);
+        self.temperature =
+            (self.temperature * 0.998 + (target_temp + random_variation) * 0.002).clamp(0.3, 1.6);
 
         // Humidity: seasonal target + rain effects
         if self.rain > 0.1 {
@@ -300,4 +305,3 @@ impl Weather {
         self.rain = 0.0;
     }
 }
-

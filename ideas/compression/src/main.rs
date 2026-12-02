@@ -5,17 +5,18 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 64;
-    c.max_hyphae = 350;
-    c.max_hyphae_branching_threshold = 280;
-    c.obstacle_count = 0;
-    c.zones_enabled = false;
-    c.weather_enabled = false;
-    c.initial_hyphae_count = 4;
-    c.nutrient_regen_rate = 0.0;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 64,
+        max_hyphae: 350,
+        max_hyphae_branching_threshold: 280,
+        obstacle_count: 0,
+        zones_enabled: false,
+        weather_enabled: false,
+        initial_hyphae_count: 4,
+        nutrient_regen_rate: 0.0,
+        record_segments: false,
+        ..SimulationConfig::default()
+    }
 }
 
 /// Paint a block-letter "M" into the nutrient field.

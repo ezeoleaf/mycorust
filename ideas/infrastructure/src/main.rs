@@ -5,16 +5,18 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 80;
-    c.max_hyphae = 500;
-    c.max_hyphae_branching_threshold = 400;
-    c.obstacle_count = 0;
-    c.zones_enabled = false;
-    c.weather_enabled = false;
-    c.initial_hyphae_count = 5;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 80,
+        max_hyphae: 500,
+        max_hyphae_branching_threshold: 400,
+        obstacle_count: 0,
+        zones_enabled: false,
+        weather_enabled: false,
+        initial_hyphae_count: 5,
+        record_segments: false,
+        record_graph: true,
+        ..SimulationConfig::default()
+    }
 }
 
 fn main() {
@@ -25,7 +27,7 @@ fn main() {
     // Terrain: a river band that roads/hyphae must go around.
     for x in 0..n {
         for y in n / 2 - 3..n / 2 + 3 {
-            sim.state.obstacles[x][y] = x % 12 != 0; // sparse bridges
+            sim.state.obstacles[(x, y)] = x % 12 != 0; // sparse bridges
         }
     }
 
@@ -40,9 +42,12 @@ fn main() {
     sim.step_n(&mut rng, 550);
 
     let m = analyze(&sim);
+    // Roads are the recorded body; drawing trails stay off
+    let roads = &sim.state.graph;
     println!(
-        "Grown network: {} segments as candidate roads, {} junctions",
-        sim.state.segments.len(),
+        "Grown network: {} segments as candidate roads ({:.0} cells of road), {} junctions",
+        roads.edges.len(),
+        roads.total_length(),
         m.connections
     );
     println!(

@@ -7,15 +7,16 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 80;
-    c.max_hyphae = 400;
-    c.max_hyphae_branching_threshold = 320;
-    c.obstacle_count = 20;
-    c.seasonal_cycles_enabled = false;
-    c.initial_hyphae_count = 6;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 80,
+        max_hyphae: 400,
+        max_hyphae_branching_threshold: 320,
+        obstacle_count: 20,
+        seasonal_cycles_enabled: false,
+        initial_hyphae_count: 6,
+        record_segments: false,
+        ..SimulationConfig::default()
+    }
 }
 
 fn main() {

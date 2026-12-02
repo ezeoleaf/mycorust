@@ -1,14 +1,15 @@
 (() => {
-  const GRID = 96;
-  const MAX_TIPS = 90;
-  const MAX_TRAIL = 480;
-  const MAX_GHOSTS = 48;
-  const MAX_SPORES = 28;
-  const MAX_MUSH = 8;
-  const SEASON_FRAMES = 22 * 60;
-  const WEATHER_FRAMES = 9 * 60;
+  // The simulation itself is the Rust engine (crates/mycorust-wasm), built to
+  // mycorust.wasm by `make web`. This file only draws it and passes on taps.
+  const ENGINE_URL = "./mycorust.wasm";
+  const STEP_MS = 1000 / 60;
+  const MAX_CATCH_UP = 4;
+  const TRAIL_BANDS = 8;
+  const SKY_SETTLE_STEPS = 90;
 
+  // Indexed by what myco_season() and myco_weather() return
   const SEASONS = ["spring", "summer", "autumn", "winter"];
+  const WEATHER = ["clear", "rain", "sun", "warm", "cold", "snow"];
   const WEATHER_BY_SEASON = {
     spring: ["clear", "rain", "sun", "warm"],
     summer: ["sun", "warm", "clear", "rain"],
@@ -19,7 +20,7 @@
     clear: "A quiet sky. Tap the soil to leave a crumb.",
     rain: "Rain is soaking the crumbs. The hyphae love this.",
     sun: "Sunlight on the soil. Fruiting feels close.",
-    warm: "Warm air. Everything is stretching faster.",
+    warm: "Warm air. The network takes it a little easier in the heat.",
     cold: "A chill. The network is taking its time.",
     snow: "Snow dust. Growth is sleepy and pale.",
   };
@@ -43,34 +44,31 @@
   const btnReset = document.getElementById("btn-reset");
   const ctx = canvas.getContext("2d", { alpha: false });
 
-  const nutrient = new Float32Array(GRID * GRID);
-  const nutrientBack = new Float32Array(GRID * GRID);
-  const tips = [];
-  const ghosts = [];
-  const spores = [];
-  const mushrooms = [];
   const crumbs = [];
   const flakes = [];
   const motes = [];
 
-  let nextTipId = 1;
+  let engine = null;
+  let GRID = 1;
+  let soilImage = null;
+  let soilCanvas = null;
+  let hero = null;
   let width = 0;
   let height = 0;
   let dpr = 1;
   let cell = 8;
   let paused = false;
   let frame = 0;
+  let lastTime = 0;
+  let owed = 0;
   let germinated = false;
   let lastMood = "";
-  let seasonIndex = 0;
-  let seasonTimer = 0;
+  let seasonName = "spring";
   let weather = "clear";
-  let weatherTimer = 0;
-  let climateLocked = false;
-
-  function idx(x, y) {
-    return y * GRID + x;
-  }
+  let skyWaiting = "";
+  let skySince = 0;
+  let tipCount = 0;
+  let fruitCount = 0;
 
   function clamp(v, a, b) {
     return Math.max(a, Math.min(b, v));
@@ -84,74 +82,15 @@
     return a + Math.random() * (b - a);
   }
 
-  function pick(list) {
-    return list[Math.floor(Math.random() * list.length)];
-  }
-
-  function season() {
-    return SEASONS[seasonIndex];
-  }
-
-  function climate() {
-    const s = season();
-    const w = weather;
-    const c = {
-      speed: 1,
-      branch: 1,
-      fruit: 1,
-      diffuse: 1,
-      eat: 1,
-      energyDrain: 1,
-      rainFeed: 0,
-    };
-    if (s === "spring") {
-      c.speed = 1.05;
-      c.branch = 1.15;
-      c.fruit = 0.85;
-    } else if (s === "summer") {
-      c.speed = 1.12;
-      c.branch = 1.05;
-      c.fruit = 1.45;
-    } else if (s === "autumn") {
-      c.speed = 0.92;
-      c.branch = 0.9;
-      c.fruit = 1.2;
-    } else {
-      c.speed = 0.72;
-      c.branch = 0.55;
-      c.fruit = 0.35;
-      c.energyDrain = 1.15;
-    }
-    if (w === "rain") {
-      c.speed *= 1.08;
-      c.branch *= 1.25;
-      c.diffuse = 1.45;
-      c.rainFeed = 0.0018;
-    } else if (w === "sun") {
-      c.speed *= 1.1;
-      c.fruit *= 1.4;
-      c.eat *= 1.1;
-    } else if (w === "warm") {
-      c.speed *= 1.18;
-      c.branch *= 1.2;
-      c.energyDrain *= 0.92;
-    } else if (w === "cold") {
-      c.speed *= 0.7;
-      c.branch *= 0.65;
-      c.fruit *= 0.55;
-      c.eat *= 0.85;
-    } else if (w === "snow") {
-      c.speed *= 0.55;
-      c.branch *= 0.4;
-      c.fruit *= 0.25;
-      c.eat *= 0.7;
-      c.energyDrain *= 1.2;
-    }
-    return c;
+  // A render buffer of the engine. Only good until the next engine call that
+  // is not a _ptr/_len getter, so views are taken again every frame.
+  function view(name, stride) {
+    const len = engine[`myco_${name}_len`]();
+    return new Float32Array(engine.memory.buffer, engine[`myco_${name}_ptr`](), len * stride);
   }
 
   function shadowOffset() {
-    const s = season();
+    const s = seasonName;
     if (s === "summer") return { x: 3.2, y: 4.4 };
     if (s === "winter") return { x: 1.4, y: 2.2 };
     if (s === "autumn") return { x: 2.8, y: 3.2 };
@@ -159,18 +98,33 @@
   }
 
   function applyTheme() {
-    document.body.dataset.season = season();
+    document.body.dataset.season = seasonName;
     document.body.dataset.weather = weather;
-    statSeason.textContent = season();
+    statSeason.textContent = seasonName;
     statWeather.textContent = weather;
   }
 
-  function setWeather(next, fromUi) {
-    weather = next;
-    weatherTimer = 0;
+  // Pick up what the engine's season and weather have become
+  function readSky(fromUi) {
+    const nextSeason = SEASONS[engine.myco_season()] || "spring";
+    let nextWeather = WEATHER[engine.myco_weather()] || "clear";
+    // Weather on the edge between two kinds flips back and forth; wait for it to settle
+    if (fromUi || nextWeather === weather) {
+      skyWaiting = "";
+    } else {
+      if (nextWeather !== skyWaiting) {
+        skyWaiting = nextWeather;
+        skySince = frame;
+      }
+      if (frame - skySince < SKY_SETTLE_STEPS) nextWeather = weather;
+    }
+    if (nextSeason === seasonName && nextWeather === weather) return;
+    const weatherChanged = nextWeather !== weather;
+    seasonName = nextSeason;
+    weather = nextWeather;
     applyTheme();
-    if (fromUi || !paused) {
-      hint.textContent = WEATHER_HINTS[weather] || WEATHER_HINTS.clear;
+    if (weatherChanged && !fromUi && !paused && germinated) {
+      hint.textContent = WEATHER_HINTS[weather];
     }
   }
 
@@ -199,152 +153,74 @@
     return { x: ox + x * cell, y: oy + y * cell };
   }
 
-  function addPatch(cx, cy, radius, amount) {
-    const r = Math.ceil(radius);
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        const x = Math.floor(cx + dx);
-        const y = Math.floor(cy + dy);
-        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
-        const d = Math.hypot(dx, dy);
-        if (d > radius) continue;
-        const i = idx(x, y);
-        nutrient[i] = Math.min(1, nutrient[i] + amount * (1 - d / radius));
-      }
-    }
-  }
-
-  function spawnTip(x, y, angle, energy) {
-    if (tips.length >= MAX_TIPS) return;
-    tips.push({
-      id: nextTipId++,
-      x,
-      y,
-      angle,
-      energy,
-      age: 0,
-      alive: true,
-      trail: [{ x, y, energy }],
-    });
-  }
-
-  function buryTip(h) {
-    if (h.trail.length > 4 && ghosts.length < MAX_GHOSTS) {
-      ghosts.push({ trail: h.trail, age: 0 });
-    }
-  }
-
   function dropCrumb(px, py, fromUi) {
     const g = worldToGrid(px, py);
-    addPatch(g.x, g.y, 5.5, 0.85);
+    engine.myco_feed(g.x, g.y, 5.5, 0.85);
+    engine.myco_drop_spore(g.x + rand(-1.2, 1.2), g.y + rand(-1.2, 1.2));
     crumbs.push({ x: g.x, y: g.y, life: 1 });
-    if (spores.length < MAX_SPORES) {
-      spores.push({
-        x: g.x + rand(-1.2, 1.2),
-        y: g.y + rand(-1.2, 1.2),
-        vx: rand(-0.04, 0.04),
-        vy: rand(-0.08, -0.02),
-        age: 0,
-        life: rand(0.7, 1.4),
-      });
-    }
     if (fromUi) {
       hint.textContent = "yum. it smelled that.";
     }
   }
 
+  function newSeed() {
+    const asked = Number(new URLSearchParams(location.search).get("seed"));
+    if (Number.isInteger(asked) && asked > 0) return asked >>> 0;
+    return (Math.random() * 0x100000000) >>> 0;
+  }
+
   function seedWorld() {
-    nutrient.fill(0);
-    tips.length = 0;
-    ghosts.length = 0;
-    spores.length = 0;
-    mushrooms.length = 0;
+    engine.myco_new(newSeed());
+    GRID = engine.myco_grid_size();
+    soilImage = new ImageData(GRID, GRID);
+    soilCanvas = soilCanvas || document.createElement("canvas");
+    soilCanvas.width = GRID;
+    soilCanvas.height = GRID;
+    cell = Math.min(width, height) / GRID;
+
     crumbs.length = 0;
     flakes.length = 0;
     motes.length = 0;
     germinated = false;
     frame = 0;
+    owed = 0;
     paused = false;
-    nextTipId = 1;
-    seasonIndex = 0;
-    seasonTimer = 0;
-    climateLocked = false;
+    seasonName = "";
     btnPause.textContent = "pause";
     hint.textContent = "A spore is looking for a cozy spot…";
-    setWeather("clear", false);
+    readSky(true);
 
-    for (let i = 0; i < 7; i++) {
-      addPatch(rand(16, GRID - 16), rand(16, GRID - 16), rand(9, 16), rand(0.55, 0.95));
-    }
-    addPatch(GRID / 2, GRID / 2, 16, 0.9);
-
-    spores.push({
-      x: GRID / 2,
-      y: GRID * 0.18,
-      vx: 0.01,
-      vy: 0.12,
-      age: 0,
-      life: 2.2,
-      hero: true,
-    });
+    hero = { x: GRID / 2, y: GRID * 0.18, vx: 0.01, vy: 0.12 };
   }
 
-  function gradient(x, y) {
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    if (xi < 1 || yi < 1 || xi >= GRID - 1 || yi >= GRID - 1) return { x: 0, y: 0 };
-    const n = (ox, oy) => nutrient[idx(xi + ox, yi + oy)];
-    return {
-      x: n(1, 0) - n(-1, 0) + 0.5 * (n(1, 1) - n(-1, 1) + n(1, -1) - n(-1, -1)),
-      y: n(0, 1) - n(0, -1) + 0.5 * (n(1, 1) - n(1, -1) + n(-1, 1) - n(-1, -1)),
-    };
-  }
-
-  function diffuse() {
-    const wet = climate().diffuse;
-    nutrientBack.set(nutrient);
-    for (let y = 1; y < GRID - 1; y++) {
-      for (let x = 1; x < GRID - 1; x++) {
-        const i = idx(x, y);
-        const avg =
-          (nutrientBack[idx(x - 1, y)] +
-            nutrientBack[idx(x + 1, y)] +
-            nutrientBack[idx(x, y - 1)] +
-            nutrientBack[idx(x, y + 1)]) *
-          0.25;
-        const mix = 0.03 * wet;
-        nutrient[i] = nutrientBack[i] * (1 - mix) + avg * mix;
-        if (nutrient[i] < 0.008) nutrient[i] *= 0.997;
-      }
+  // The first spore drifts down on the page; the engine takes over where it lands
+  function stepHero() {
+    if (!hero) return;
+    hero.x += hero.vx;
+    hero.y += hero.vy;
+    hero.vy += 0.0022;
+    hero.vx *= 0.99;
+    if (hero.y >= GRID / 2) {
+      engine.myco_plant(hero.x, hero.y, 4);
+      engine.myco_feed(hero.x, hero.y, 14, 0.95);
+      germinated = true;
+      hero = null;
+      hint.textContent = "It found a home. Tap to feed it crumbs.";
     }
   }
 
-  function rainNourish() {
-    const feed = climate().rainFeed;
-    if (feed <= 0) return;
-    for (let i = 0; i < 18; i++) {
-      addPatch(rand(2, GRID - 2), rand(2, GRID - 2), 2.4, feed * 4);
-    }
-  }
-
-  function stepClimate() {
-    seasonTimer += 1;
-    weatherTimer += 1;
-    if (!climateLocked && seasonTimer >= SEASON_FRAMES) {
-      seasonTimer = 0;
-      seasonIndex = (seasonIndex + 1) % SEASONS.length;
-      applyTheme();
-      const allowed = WEATHER_BY_SEASON[season()];
-      if (!allowed.includes(weather)) setWeather(pick(allowed), false);
-    }
-    if (!climateLocked && weatherTimer >= WEATHER_FRAMES) {
-      setWeather(pick(WEATHER_BY_SEASON[season()]), false);
-    }
+  function stepEffects() {
     if (weather === "rain" || weather === "snow") spawnFlakes();
-    if (season() === "autumn" && frame % 8 === 0) spawnMote();
+    if (seasonName === "autumn" && frame % 8 === 0) spawnMote();
     stepFlakes();
     stepMotes();
-    if (weather === "rain" && frame % 6 === 0) rainNourish();
+  }
+
+  function stepCrumbs() {
+    for (const c of crumbs) c.life -= 0.02;
+    for (let i = crumbs.length - 1; i >= 0; i--) {
+      if (crumbs[i].life <= 0) crumbs.splice(i, 1);
+    }
   }
 
   function spawnFlakes() {
@@ -407,137 +283,22 @@
     }
   }
 
-  function stepTips() {
-    const c = climate();
-    const born = [];
-    for (const h of tips) {
-      if (!h.alive) continue;
-      h.age += 0.016;
-
-      const g = gradient(h.x, h.y);
-      const glen = Math.hypot(g.x, g.y);
-      if (glen > 0.002) {
-        const desired = Math.atan2(g.y, g.x);
-        let da = desired - h.angle;
-        while (da > Math.PI) da -= Math.PI * 2;
-        while (da < -Math.PI) da += Math.PI * 2;
-        h.angle += da * 0.18;
-      }
-      h.angle += rand(-0.08, 0.08);
-
-      const xi = clamp(Math.floor(h.x), 0, GRID - 1);
-      const yi = clamp(Math.floor(h.y), 0, GRID - 1);
-      const food = nutrient[idx(xi, yi)];
-      const speed = (0.16 + food * 0.18 + h.energy * 0.05) * c.speed;
-      h.x += Math.cos(h.angle) * speed;
-      h.y += Math.sin(h.angle) * speed;
-
-      if (h.x < 1.2 || h.x > GRID - 1.2) {
-        h.angle = Math.PI - h.angle + rand(-0.2, 0.2);
-        h.x = clamp(h.x, 1.2, GRID - 1.2);
-      }
-      if (h.y < 1.2 || h.y > GRID - 1.2) {
-        h.angle = -h.angle + rand(-0.2, 0.2);
-        h.y = clamp(h.y, 1.2, GRID - 1.2);
-      }
-
-      const eat = Math.min(food, 0.028 * c.eat);
-      nutrient[idx(xi, yi)] = Math.max(0, food - eat);
-      h.energy = clamp(h.energy * (1 - 0.0012 * c.energyDrain) + eat * 1.8, 0, 1);
-      if (h.energy < 0.03) h.alive = false;
-
-      h.trail.push({ x: h.x, y: h.y, energy: h.energy });
-      if (h.trail.length > MAX_TRAIL) h.trail.shift();
-
-      if (
-        tips.length + born.length < MAX_TIPS &&
-        h.age > 0.8 &&
-        h.energy > 0.32 &&
-        Math.random() < (0.006 + food * 0.01) * c.branch
-      ) {
-        born.push({
-          x: h.x,
-          y: h.y,
-          angle: h.angle + rand(-1.15, 1.15),
-          energy: h.energy * 0.62,
-        });
-        h.energy *= 0.62;
-      }
-
-      if (
-        mushrooms.length < MAX_MUSH &&
-        tips.length > 24 &&
-        h.energy > 0.8 &&
-        food > 0.35 &&
-        Math.random() < 0.00045 * c.fruit
-      ) {
-        mushrooms.push({ x: h.x, y: h.y, age: 0, wobble: rand(0, Math.PI * 2) });
-      }
-    }
-
-    for (const b of born) spawnTip(b.x, b.y, b.angle, b.energy);
-    for (let i = tips.length - 1; i >= 0; i--) {
-      if (!tips[i].alive) {
-        buryTip(tips[i]);
-        tips.splice(i, 1);
-      }
-    }
-    for (const g of ghosts) g.age += 0.01;
-    while (ghosts.length && ghosts[0].age > 2.4) ghosts.shift();
-  }
-
-  function stepSpores() {
-    for (const s of spores) {
-      s.age += 0.016;
-      s.x += s.vx;
-      s.y += s.vy;
-      s.vy += 0.0022;
-      s.vx *= 0.99;
-      if (s.hero && !germinated && s.y >= GRID / 2) {
-        germinated = true;
-        spawnTip(s.x, s.y, rand(0, Math.PI * 2), 0.85);
-        spawnTip(s.x, s.y, rand(0, Math.PI * 2), 0.85);
-        spawnTip(s.x, s.y, rand(0, Math.PI * 2), 0.8);
-        spawnTip(s.x, s.y, rand(0, Math.PI * 2), 0.8);
-        addPatch(s.x, s.y, 14, 0.95);
-        hint.textContent = "It found a home. Tap to feed it crumbs.";
-        s.age = 99;
-      } else if (
-        !s.hero &&
-        s.age > s.life * 0.6 &&
-        nutrient[idx(clamp(Math.floor(s.x), 0, GRID - 1), clamp(Math.floor(s.y), 0, GRID - 1))] > 0.35 &&
-        tips.length < MAX_TIPS
-      ) {
-        spawnTip(s.x, s.y, rand(0, Math.PI * 2), 0.45);
-        s.age = 99;
-      }
-    }
-    for (let i = spores.length - 1; i >= 0; i--) {
-      if (spores[i].age > spores[i].life) spores.splice(i, 1);
-    }
-    for (const m of mushrooms) m.age += 0.01;
-    for (const c of crumbs) c.life -= 0.02;
-    for (let i = crumbs.length - 1; i >= 0; i--) {
-      if (crumbs[i].life <= 0) crumbs.splice(i, 1);
-    }
-  }
-
   function drawSoil() {
-    const pal = SOIL[season()];
+    const pal = SOIL[seasonName];
     ctx.fillStyle = `rgb(${pal.deep[0]}, ${pal.deep[1]}, ${pal.deep[2]})`;
     ctx.fillRect(0, 0, width, height);
 
     const ox = (width - GRID * cell) / 2;
     const oy = (height - GRID * cell) / 2;
-    const img = ctx.createImageData(GRID, GRID);
-    const data = img.data;
+    const soil = view("soil", 1);
+    const data = soilImage.data;
     const sunLift = weather === "sun" || weather === "warm" ? 18 : weather === "cold" || weather === "snow" ? -12 : 0;
 
     for (let y = 0; y < GRID; y++) {
       const shade = 0.72 + (y / GRID) * 0.38;
       for (let x = 0; x < GRID; x++) {
         const i = y * GRID + x;
-        const n = nutrient[i];
+        const n = soil[i];
         const p = i * 4;
         const r = lerp(pal.deep[0], pal.rich[0], n);
         const g = lerp(pal.deep[1], pal.rich[1], n);
@@ -550,12 +311,9 @@
       }
     }
 
-    const tmp = drawSoil._tmp || (drawSoil._tmp = document.createElement("canvas"));
-    tmp.width = GRID;
-    tmp.height = GRID;
-    tmp.getContext("2d").putImageData(img, 0, 0);
+    soilCanvas.getContext("2d").putImageData(soilImage, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(tmp, ox, oy, GRID * cell, GRID * cell);
+    ctx.drawImage(soilCanvas, ox, oy, GRID * cell, GRID * cell);
 
     const light = ctx.createRadialGradient(
       width * 0.72,
@@ -579,6 +337,25 @@
     ctx.fillStyle = light;
     ctx.fillRect(ox, oy, GRID * cell, GRID * cell);
 
+    const pebbles = view("pebbles", 2);
+    const sh = shadowOffset();
+    const stone = Math.max(1.6, cell * 0.62);
+    for (let p = 0; p < pebbles.length; p += 2) {
+      const w = gridToWorld(pebbles[p], pebbles[p + 1]);
+      ctx.fillStyle = "rgba(8, 12, 10, 0.4)";
+      ctx.beginPath();
+      ctx.ellipse(w.x + sh.x * 0.5, w.y + sh.y * 0.5, stone, stone * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(126, 132, 124, 0.9)";
+      ctx.beginPath();
+      ctx.ellipse(w.x, w.y, stone, stone * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(214, 220, 208, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(w.x - stone * 0.3, w.y - stone * 0.28, stone * 0.4, stone * 0.24, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     for (const c of crumbs) {
       const w = gridToWorld(c.x, c.y);
       ctx.fillStyle = `rgba(20, 12, 6, ${0.22 * c.life})`;
@@ -595,14 +372,31 @@
     }
   }
 
-  function strokeTrail(trail, offsetX, offsetY, fade) {
-    if (trail.length < 2) return;
+  // Segments come oldest first, so each age band is one run of them
+  function trailBands(segments) {
+    const bands = [];
+    const count = segments.length / 5;
+    let from = 0;
+    for (let b = TRAIL_BANDS - 1; b >= 0 && from < count; b--) {
+      let to = from;
+      while (to < count && segments[to * 5 + 4] >= b / TRAIL_BANDS) to++;
+      if (to > from) {
+        const age = (b + 0.5) / TRAIL_BANDS;
+        bands.push({ from, to, fade: 0.04 + 0.91 * (1 - age) });
+        from = to;
+      }
+    }
+    return bands;
+  }
+
+  function strokeLines(lines, stride, from, to, offsetX, offsetY, fade) {
+    const ox = (width - GRID * cell) / 2 + offsetX;
+    const oy = (height - GRID * cell) / 2 + offsetY;
     ctx.beginPath();
-    const first = gridToWorld(trail[0].x, trail[0].y);
-    ctx.moveTo(first.x + offsetX, first.y + offsetY);
-    for (let i = 1; i < trail.length; i++) {
-      const w = gridToWorld(trail[i].x, trail[i].y);
-      ctx.lineTo(w.x + offsetX, w.y + offsetY);
+    for (let i = from; i < to; i++) {
+      const p = i * stride;
+      ctx.moveTo(ox + lines[p] * cell, oy + lines[p + 1] * cell);
+      ctx.lineTo(ox + lines[p + 2] * cell, oy + lines[p + 3] * cell);
     }
     ctx.globalAlpha = fade;
     ctx.stroke();
@@ -610,11 +404,29 @@
   }
 
   function hyphaColor() {
-    const s = season();
+    const s = seasonName;
     if (s === "autumn") return { body: "rgba(255, 228, 186, 0.95)", glow: "rgba(255, 244, 214, 0.45)" };
     if (s === "winter") return { body: "rgba(236, 246, 255, 0.92)", glow: "rgba(210, 230, 255, 0.4)" };
     if (s === "summer") return { body: "rgba(255, 250, 220, 0.95)", glow: "rgba(255, 236, 170, 0.4)" };
     return { body: "rgba(255, 244, 214, 0.95)", glow: "rgba(255, 252, 236, 0.4)" };
+  }
+
+  function drawSpore(x, y, big) {
+    const w = gridToWorld(x, y);
+    ctx.fillStyle = "rgba(10, 14, 12, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(w.x + 1.5, w.y + 3, big ? 5 : 2.2, big ? 2 : 1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = big ? "#f4e4c8" : "rgba(243, 234, 215, 0.7)";
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, big ? 4.5 : 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    if (big) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.beginPath();
+      ctx.arc(w.x - 1.4, w.y - 1.4, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function drawMycelium() {
@@ -622,6 +434,14 @@
     const oy = (height - GRID * cell) / 2;
     const sh = shadowOffset();
     const col = hyphaColor();
+    const segments = view("segments", 5);
+    const links = view("links", 5);
+    const tips = view("tips", 3);
+    const fruits = view("fruits", 4);
+    const spores = view("spores", 2);
+    tipCount = tips.length / 3;
+    fruitCount = fruits.length / 4;
+
     ctx.save();
     ctx.beginPath();
     ctx.rect(ox, oy, GRID * cell, GRID * cell);
@@ -629,70 +449,58 @@
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    const trails = [];
-    for (const g of ghosts) trails.push({ trail: g.trail, fade: clamp(1 - g.age * 0.42, 0.12, 0.7), energy: 0.35 });
-    for (const h of tips) {
-      const last = h.trail[h.trail.length - 1];
-      trails.push({ trail: h.trail, fade: 0.95, energy: last ? last.energy : h.energy });
-    }
+    const bands = trailBands(segments);
+    const body = Math.max(1.3, cell * 0.36);
 
     ctx.strokeStyle = "rgba(8, 12, 10, 0.42)";
-    for (const t of trails) {
-      ctx.lineWidth = 3.6 + t.energy * 1.4;
-      strokeTrail(t.trail, sh.x, sh.y, t.fade * 0.85);
-    }
+    ctx.lineWidth = body * 1.9;
+    for (const b of bands) strokeLines(segments, 5, b.from, b.to, sh.x, sh.y, b.fade * 0.85);
+
+    // Fused hyphae share food along these
+    ctx.strokeStyle = col.glow;
+    ctx.lineWidth = Math.max(0.6, body * 0.45);
+    strokeLines(links, 5, 0, links.length / 5, 0, 0, 0.4);
 
     ctx.strokeStyle = col.body;
-    for (const t of trails) {
-      ctx.lineWidth = 1.7 + t.energy * 1.5;
-      strokeTrail(t.trail, 0, 0, t.fade);
-    }
+    ctx.lineWidth = body;
+    for (const b of bands) strokeLines(segments, 5, b.from, b.to, 0, 0, b.fade);
 
     ctx.strokeStyle = col.glow;
-    for (const t of trails) {
-      if (t.fade < 0.5) continue;
-      ctx.lineWidth = 0.7 + t.energy * 0.5;
-      strokeTrail(t.trail, -0.6, -0.8, t.fade * 0.55);
+    ctx.lineWidth = body * 0.4;
+    for (const b of bands) {
+      if (b.fade < 0.5) continue;
+      strokeLines(segments, 5, b.from, b.to, -0.6, -0.8, b.fade * 0.55);
     }
 
-    for (const h of tips) {
-      const w = gridToWorld(h.x, h.y);
+    for (let p = 0; p < tips.length; p += 3) {
+      const w = gridToWorld(tips[p], tips[p + 1]);
+      const energy = clamp(tips[p + 2], 0, 1);
       ctx.fillStyle = "rgba(8, 12, 10, 0.35)";
       ctx.beginPath();
       ctx.ellipse(w.x + sh.x * 0.6, w.y + sh.y * 0.6, 3.2, 1.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      const glow = ctx.createRadialGradient(w.x - 1, w.y - 1, 0.4, w.x, w.y, 5 + h.energy * 3);
+      const glow = ctx.createRadialGradient(w.x - 1, w.y - 1, 0.4, w.x, w.y, 5 + energy * 3);
       glow.addColorStop(0, "rgba(255, 252, 240, 1)");
-      glow.addColorStop(0.45, `rgba(255, 236, 190, ${0.7 + h.energy * 0.3})`);
+      glow.addColorStop(0.45, `rgba(255, 236, 190, ${0.7 + energy * 0.3})`);
       glow.addColorStop(1, "rgba(255, 236, 190, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(w.x, w.y, 2.6 + h.energy * 2.1, 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, 2.6 + energy * 2.1, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    for (const s of spores) {
-      const w = gridToWorld(s.x, s.y);
-      ctx.fillStyle = "rgba(10, 14, 12, 0.3)";
-      ctx.beginPath();
-      ctx.ellipse(w.x + 1.5, w.y + 3, s.hero ? 5 : 2.2, s.hero ? 2 : 1, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = s.hero ? "#f4e4c8" : "rgba(243, 234, 215, 0.7)";
-      ctx.beginPath();
-      ctx.arc(w.x, w.y, s.hero ? 4.5 : 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      if (s.hero) {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.beginPath();
-        ctx.arc(w.x - 1.4, w.y - 1.4, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    for (let p = 0; p < spores.length; p += 2) drawSpore(spores[p], spores[p + 1], false);
+    if (hero) drawSpore(hero.x, hero.y, true);
 
-    for (const m of mushrooms) {
-      const w = gridToWorld(m.x, m.y);
-      const grow = clamp(m.age * 2.2, 0, 1);
-      const bob = Math.sin(frame * 0.04 + m.wobble) * 0.8 * grow;
+    for (let p = 0; p < fruits.length; p += 4) {
+      const x = fruits[p];
+      const y = fruits[p + 1];
+      const age = fruits[p + 2];
+      const left = fruits[p + 3] - age;
+      const w = gridToWorld(x, y);
+      // Pops up when it sprouts, shrinks away when its time is up
+      const grow = clamp(Math.min(age * 2.2, left * 2.2), 0, 1);
+      const bob = Math.sin(frame * 0.04 + x * 1.7 + y * 0.9) * 0.8 * grow;
       const cap = 8.5 * grow;
       ctx.fillStyle = "rgba(8, 12, 10, 0.38)";
       ctx.beginPath();
@@ -745,7 +553,7 @@
       ctx.fill();
     }
 
-    if (season() === "autumn") {
+    if (seasonName === "autumn") {
       for (const m of motes) {
         ctx.save();
         ctx.translate(m.x, m.y);
@@ -789,20 +597,21 @@
   function moodText() {
     if (!germinated) return "waking up";
     if (paused) return "napping";
+    if (tipCount === 0) return "waiting for a crumb";
     if (weather === "snow") return "bundled up";
     if (weather === "rain") return "drinking rain";
     if (weather === "sun") return "basking";
     if (weather === "warm") return "toasty";
     if (weather === "cold") return "shivering";
-    if (tips.length > 70) return "busy little city";
-    if (tips.length > 22) return "stretching";
+    if (tipCount > 90) return "busy little city";
+    if (tipCount > 22) return "stretching";
     return "sniffing around";
   }
 
   function updateHud() {
     applyTheme();
-    statTips.textContent = `tips ${tips.length}`;
-    statMush.textContent = `sprouts ${mushrooms.length}`;
+    statTips.textContent = `tips ${tipCount}`;
+    statMush.textContent = `sprouts ${fruitCount}`;
     const mood = moodText();
     if (mood !== lastMood) {
       statMood.textContent = mood;
@@ -810,19 +619,24 @@
     }
   }
 
-  function tick() {
-    frame += 1;
-    if (!paused) {
-      stepClimate();
-      if (frame % 2 === 0) diffuse();
-      stepSpores();
-      if (germinated) stepTips();
-    } else {
-      if (weather === "rain" || weather === "snow") spawnFlakes();
-      if (season() === "autumn" && frame % 8 === 0) spawnMote();
-      stepFlakes();
-      stepMotes();
+  function tick(now) {
+    // Engine steps follow the clock, not the display's refresh rate
+    owed = Math.min(owed + (now - lastTime) / STEP_MS, MAX_CATCH_UP);
+    lastTime = now;
+    const steps = Math.floor(owed);
+    owed -= steps;
+
+    for (let i = 0; i < steps; i++) {
+      frame += 1;
+      stepEffects();
+      if (paused) continue;
+      stepHero();
+      stepCrumbs();
+      engine.myco_step(1);
     }
+    readSky(false);
+
+    engine.myco_render();
     drawSoil();
     drawMycelium();
     drawWeather();
@@ -837,50 +651,70 @@
   }
 
   function cycleSky() {
-    const options = WEATHER_BY_SEASON[season()];
-    const i = options.indexOf(weather);
-    climateLocked = true;
-    setWeather(options[(i + 1) % options.length], true);
-    seasonTimer = 0;
-    hint.textContent = `${WEATHER_HINTS[weather]} (sky paused — new spore restores the cycle)`;
+    const options = WEATHER_BY_SEASON[seasonName];
+    const next = options[(options.indexOf(weather) + 1) % options.length];
+    engine.myco_nudge_weather(WEATHER.indexOf(next));
+    readSky(true);
+    hint.textContent = `${WEATHER_HINTS[weather]} (it will drift back with the season)`;
   }
 
-  canvas.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    const p = canvasPoint(event);
-    dropCrumb(p.x, p.y, true);
-  });
+  function wireControls() {
+    canvas.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      const p = canvasPoint(event);
+      dropCrumb(p.x, p.y, true);
+    });
 
-  btnFeed.addEventListener("click", () => {
-    dropCrumb(width * 0.5 + rand(-80, 80), height * 0.5 + rand(-80, 80), true);
-  });
+    btnFeed.addEventListener("click", () => {
+      dropCrumb(width * 0.5 + rand(-80, 80), height * 0.5 + rand(-80, 80), true);
+    });
 
-  btnSky.addEventListener("click", cycleSky);
+    btnSky.addEventListener("click", cycleSky);
 
-  statSeason.addEventListener("click", () => {
-    seasonIndex = (seasonIndex + 1) % SEASONS.length;
-    seasonTimer = 0;
-    climateLocked = true;
-    const allowed = WEATHER_BY_SEASON[season()];
-    if (!allowed.includes(weather)) setWeather(pick(allowed), true);
-    else applyTheme();
-    hint.textContent = `${season()} has arrived. (cycle paused — new spore restores it)`;
-  });
+    statSeason.addEventListener("click", () => {
+      engine.myco_next_season();
+      readSky(true);
+      hint.textContent = `${seasonName} has arrived.`;
+    });
 
-  btnPause.addEventListener("click", () => {
-    paused = !paused;
-    btnPause.textContent = paused ? "grow" : "pause";
-    hint.textContent = paused ? "Shhh. It is napping." : WEATHER_HINTS[weather];
-  });
+    btnPause.addEventListener("click", () => {
+      paused = !paused;
+      btnPause.textContent = paused ? "grow" : "pause";
+      hint.textContent = paused ? "Shhh. It is napping." : WEATHER_HINTS[weather];
+    });
 
-  btnReset.addEventListener("click", () => {
+    btnReset.addEventListener("click", () => {
+      seedWorld();
+      updateHud();
+    });
+  }
+
+  async function loadEngine() {
+    const response = await fetch(ENGINE_URL);
+    if (!response.ok) throw new Error(`${ENGINE_URL}: ${response.status}`);
+    // The module imports nothing
+    const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {});
+    return instance.exports;
+  }
+
+  async function start() {
+    window.addEventListener("resize", resize);
+    resize();
+    try {
+      engine = await loadEngine();
+    } catch (error) {
+      console.error(error);
+      hint.textContent = "The engine did not load. Build it with `make web` and serve this folder over http.";
+      return;
+    }
     seedWorld();
+    wireControls();
     updateHud();
-  });
+    requestAnimationFrame((now) => {
+      lastTime = now;
+      requestAnimationFrame(tick);
+    });
+  }
 
-  window.addEventListener("resize", resize);
-  resize();
-  seedWorld();
-  updateHud();
-  requestAnimationFrame(tick);
+  start();
 })();

@@ -3,6 +3,7 @@
 //! These treat the live mycelium as a graph: hyphae are nodes, anastomosis
 //! connections (and parent links) are edges.
 
+use crate::graph::dijkstra;
 use crate::simulation::Simulation;
 
 /// Snapshot of topology, biomass, and environmental load.
@@ -46,30 +47,13 @@ pub fn analyze(sim: &Simulation) -> NetworkMetrics {
     };
     let cycle_count = connections as i32 - hyphae_alive as i32 + component_count as i32;
 
-    let mut memory_mass = 0.0;
-    for row in &sim.state.nutrient_memory {
-        for v in row {
-            memory_mass += *v;
+    let mean = |cells: &[f32]| {
+        if cells.is_empty() {
+            0.0
+        } else {
+            cells.iter().sum::<f32>() / cells.len() as f32
         }
-    }
-
-    let mut density_sum = 0.0;
-    let mut density_n = 0usize;
-    for row in &sim.state.density_map {
-        for v in row {
-            density_sum += *v;
-            density_n += 1;
-        }
-    }
-
-    let mut moisture_sum = 0.0;
-    let mut moisture_n = 0usize;
-    for row in &sim.state.soil_moisture {
-        for v in row {
-            moisture_sum += *v;
-            moisture_n += 1;
-        }
-    }
+    };
 
     NetworkMetrics {
         hyphae_alive,
@@ -85,17 +69,9 @@ pub fn analyze(sim: &Simulation) -> NetworkMetrics {
         mean_degree,
         cycle_count,
         nutrient_mass: sim.state.nutrients.total_mass(),
-        memory_mass,
-        mean_density: if density_n == 0 {
-            0.0
-        } else {
-            density_sum / density_n as f32
-        },
-        mean_moisture: if moisture_n == 0 {
-            0.0
-        } else {
-            moisture_sum / moisture_n as f32
-        },
+        memory_mass: sim.state.nutrient_memory.iter().sum(),
+        mean_density: mean(sim.state.density_map.as_slice()),
+        mean_moisture: mean(sim.state.soil_moisture.as_slice()),
     }
 }
 
@@ -213,40 +189,7 @@ pub fn shortest_path_length(sim: &Simulation, start: usize, goal: usize) -> Opti
         }
     }
 
-    let mut dist = vec![f32::INFINITY; n];
-    let mut used = vec![false; n];
-    dist[start] = 0.0;
-
-    for _ in 0..n {
-        let mut u = None;
-        let mut best = f32::INFINITY;
-        for i in 0..n {
-            if !used[i] && dist[i] < best {
-                best = dist[i];
-                u = Some(i);
-            }
-        }
-        let u = match u {
-            Some(u) if best.is_finite() => u,
-            _ => break,
-        };
-        if u == goal {
-            return Some(dist[u]);
-        }
-        used[u] = true;
-        for &(v, w) in &adj[u] {
-            let nd = dist[u] + w;
-            if nd < dist[v] {
-                dist[v] = nd;
-            }
-        }
-    }
-
-    if dist[goal].is_finite() {
-        Some(dist[goal])
-    } else {
-        None
-    }
+    dijkstra(&adj, start, goal).map(|(length, _)| length)
 }
 
 /// Index of the living hypha closest to a grid point.

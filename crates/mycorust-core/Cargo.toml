@@ -8,7 +8,9 @@ description = "Headless mycelium growth engine: hyphae, nutrients, weather, and 
 
 [dependencies]
 rand.workspace = true
-rayon.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-serde_yaml.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde_yaml_ng.workspace = true
+
+[dev-dependencies]
+rand = { workspace = true, features = ["std", "std_rng"] }

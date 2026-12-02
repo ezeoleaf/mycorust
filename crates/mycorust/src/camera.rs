@@ -79,70 +79,37 @@ impl Camera {
     }
 
     /// Get the camera transform matrix
-    /// Returns a default camera if disabled (no transform)
-    /// Note: In tests, this returns a default camera (tests don't use camera)
     pub fn get_camera(&self) -> macroquad::prelude::Camera2D {
-        // If camera is disabled, return default camera (no transform)
+        // from_display_rect creates a camera that shows exactly rect.w units horizontally
+        // This ensures the grid fills the screen at minimum zoom
+        let mut camera = macroquad::prelude::Camera2D::from_display_rect(self.view_rect());
+        // On screen (no render target) from_display_rect draws the world upside down
+        camera.zoom.y = -camera.zoom.y;
+        camera
+    }
+
+    /// The part of the world the camera shows (the whole grid if disabled)
+    pub fn view_rect(&self) -> Rect {
+        let grid_width = self.grid_size as f32 * self.cell_size;
         if !self.enabled {
-            return macroquad::prelude::Camera2D::default();
+            return Rect::new(0.0, 0.0, grid_width, grid_width);
         }
-
-        #[cfg(not(test))]
-        {
-            use macroquad::math::Rect;
-            let grid_width = self.grid_size as f32 * self.cell_size;
-            let grid_height = self.grid_size as f32 * self.cell_size;
-
-            // Calculate viewport size in world units based on zoom level
-            let viewport_width = grid_width / self.zoom;
-            let viewport_height = grid_height / self.zoom;
-
-            // Use from_display_rect to ensure correct zoom calculation
-            let viewport_rect = Rect {
-                x: self.x - viewport_width / 2.0,
-                y: self.y - viewport_height / 2.0,
-                w: viewport_width,
-                h: viewport_height,
-            };
-
-            // from_display_rect creates a camera that shows exactly rect.w units horizontally
-            // This ensures the grid fills the screen at minimum zoom
-            macroquad::prelude::Camera2D::from_display_rect(viewport_rect)
-        }
-
-        #[cfg(test)]
-        {
-            // In tests, return default camera (tests don't actually use camera, but main.rs needs to compile)
-            macroquad::prelude::Camera2D::default()
-        }
+        let viewport = grid_width / self.zoom;
+        Rect::new(
+            self.x - viewport / 2.0,
+            self.y - viewport / 2.0,
+            viewport,
+            viewport,
+        )
     }
 
     /// Convert screen coordinates to world coordinates
     /// Uses macroquad's camera system to get the world position
-    /// Note: In tests, this returns the input unchanged (no transformation)
     pub fn screen_to_world(&self, screen_pos: Vec2) -> Vec2 {
-        #[cfg(not(test))]
-        {
-            // Use macroquad's camera to convert screen to world coordinates
-            let camera = self.get_camera();
-            camera.screen_to_world(screen_pos)
-        }
-
-        #[cfg(test)]
-        {
-            // Test stub - just return the screen position (no transformation in tests)
-            screen_pos
-        }
+        // Use macroquad's camera to convert screen to world coordinates
+        let camera = self.get_camera();
+        camera.screen_to_world(screen_pos)
     }
-
-    /// Convert world coordinates to screen coordinates
-    /// Uses macroquad's camera system to get the screen position
-    // pub fn world_to_screen(&self, world_pos: Vec2) -> Vec2 {
-    //     // Use macroquad's camera to convert world to screen coordinates
-    //     let camera = self.get_camera();
-    //     let screen_pos = camera.world_to_screen(world_pos);
-    //     screen_pos
-    // }
 
     /// Pan the camera by delta (in world coordinates)
     pub fn pan(&mut self, dx: f32, dy: f32) {
@@ -151,7 +118,6 @@ impl Camera {
     }
 
     /// Zoom the camera at a specific point (in screen coordinates)
-    #[cfg(not(test))]
     pub fn zoom_at(&mut self, screen_x: f32, screen_y: f32, zoom_delta: f32) {
         // Update min_zoom in case screen size changed
         self.min_zoom = Self::calculate_min_zoom();
@@ -177,16 +143,8 @@ impl Camera {
         self.y += world_before.y - world_after.y;
     }
 
-    #[cfg(test)]
-    pub fn zoom_at(&mut self, _screen_x: f32, _screen_y: f32, zoom_delta: f32) {
-        // Test stub - just update zoom
-        self.min_zoom = Self::calculate_min_zoom();
-        self.zoom = (self.zoom + zoom_delta).clamp(self.min_zoom, self.max_zoom);
-    }
-
     /// Update camera based on input
     /// Only processes input if camera is enabled
-    #[cfg(not(test))]
     pub fn update(&mut self, config: &mycorust_core::config::SimulationConfig) {
         // Don't process input if camera is disabled
         if !self.enabled {
@@ -262,10 +220,5 @@ impl Camera {
         if is_key_pressed(KeyCode::Home) {
             self.reset(config);
         }
-    }
-
-    #[cfg(test)]
-    pub fn update(&mut self, _config: &mycorust_core::config::SimulationConfig) {
-        // Test stub - camera update not needed in tests
     }
 }

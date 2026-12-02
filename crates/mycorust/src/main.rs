@@ -1,6 +1,7 @@
 use ::rand as external_rand;
 use clap::Parser;
-use external_rand::thread_rng;
+use external_rand::rngs::StdRng;
+use external_rand::SeedableRng;
 use mycorust_core::config::SimulationConfig;
 use mycorust_core::simulation::Simulation;
 
@@ -10,6 +11,8 @@ mod api;
 mod camera;
 #[cfg(feature = "ui")]
 mod controls;
+#[cfg(feature = "ui")]
+mod trails;
 #[cfg(feature = "ui")]
 mod visualization;
 
@@ -23,51 +26,78 @@ struct Args {
     #[arg(long)]
     headless: bool,
 
+    /// Address the headless API server listens on. Use 0.0.0.0 to expose it to the network.
+    #[arg(long, default_value = "127.0.0.1")]
+    host: String,
+
     /// Port for headless API server
     #[arg(long, default_value_t = 8080)]
     port: u16,
 
+    /// Extra browser origin allowed to call the headless API (repeatable). Pages served from localhost are always allowed.
+    #[arg(long = "allow-origin", value_name = "ORIGIN")]
+    allow_origins: Vec<String>,
+
     /// Configuration file path (YAML or JSON). If not specified, searches for config.yaml, config.yml, or config.json in current directory.
     #[arg(short, long)]
     config: Option<String>,
+
+    /// Seed for the random number generator. The same seed and configuration replay the same run.
+    #[arg(long)]
+    seed: Option<u64>,
+
+    /// Continue from a snapshot (saved with F5 or GET /snapshot). The snapshot's own configuration is used.
+    #[arg(long, value_name = "FILE", conflicts_with = "config")]
+    load: Option<String>,
+
+    /// Simulation steps to run before starting
+    #[arg(long, value_name = "STEPS", default_value_t = 0)]
+    warmup: usize,
+
+    /// Save a screenshot after this many frames, then exit
+    #[cfg(feature = "ui")]
+    #[arg(long, value_name = "FRAMES")]
+    screenshot_after: Option<u64>,
 }
 
-#[cfg(not(feature = "ui"))]
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Headless mode only
+fn main() {
     let args = Args::parse();
-    let config = load_config(args.config.as_deref())?;
-    headless_main(args.port, config).await
-}
-
-#[cfg(feature = "ui")]
-#[macroquad::main(window_conf)]
-async fn main() {
-    let args = Args::parse();
-
-    // Load configuration
-    let config = match load_config(args.config.as_deref()) {
-        Ok(cfg) => cfg,
-        Err(e) => {
-            eprintln!("Error loading config: {}", e);
-            std::process::exit(1);
-        }
-    };
-
-    if args.headless {
-        // Run headless mode even with UI feature enabled
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
-            if let Err(e) = headless_main(args.port, config).await {
-                eprintln!("Error running headless mode: {}", e);
-                std::process::exit(1);
-            }
-        });
-    } else {
-        // Run UI mode
-        ui_main(config).await;
+    if let Err(e) = run(args) {
+        eprintln!("Error: {}", e);
+        std::process::exit(1);
     }
+}
+
+fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
+    let mut rng = match args.seed {
+        Some(seed) => StdRng::seed_from_u64(seed),
+        None => StdRng::from_entropy(),
+    };
+    let mut sim = if let Some(path) = args.load.as_deref() {
+        Simulation::load_snapshot(path)
+            .map_err(|e| format!("Failed to load snapshot from {}: {}", path, e))?
+    } else {
+        let config = load_config(args.config.as_deref())?;
+        Simulation::with_config(&mut rng, config)
+    };
+    sim.step_n(&mut rng, args.warmup);
+
+    #[cfg(feature = "ui")]
+    if !args.headless {
+        // Run UI mode
+        let conf = window_conf(&sim.config);
+        macroquad::Window::from_config(conf, ui_main(sim, rng, args.screenshot_after));
+        return Ok(());
+    }
+
+    // Headless mode - runs HTTP API server
+    let options = api::ServerOptions {
+        host: args.host,
+        port: args.port,
+        allowed_origins: args.allow_origins,
+    };
+    let api_state = api::ApiState::new(sim, rng);
+    tokio::runtime::Runtime::new()?.block_on(api::run_server(api_state, options))
 }
 
 /// Load configuration from file or use default
@@ -83,20 +113,29 @@ fn load_config(config_path: Option<&str>) -> Result<SimulationConfig, Box<dyn st
 }
 
 #[cfg(feature = "ui")]
-async fn ui_main(config: SimulationConfig) {
+pub fn unix_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(feature = "ui")]
+async fn ui_main(mut sim: Simulation, mut rng: StdRng, screenshot_after: Option<u64>) {
     use controls::handle_controls;
+    use trails::{TrailLayers, MAX_LAYER_ZOOM};
     use visualization::{
         draw_connections, draw_fruit_bodies, draw_heatmap_age, draw_heatmap_flow,
         draw_heatmap_growth, draw_heatmap_moisture, draw_help_popup, draw_hyphae_enhanced,
         draw_memory_overlay, draw_minimap, draw_nutrients, draw_obstacles, draw_segments,
-        draw_stats_and_help, draw_zones,
+        draw_stats_and_help, draw_zones, update_nutrient_layer, GridLayers,
     };
 
-    let mut rng = thread_rng();
-    // Initialize simulation with loaded config
-    let mut sim = Simulation::with_config(&mut rng, config);
     let mut camera = camera::Camera::new(sim.config.camera_enabled, &sim.config);
+    let mut layers = GridLayers::new(sim.config.grid_size);
+    let mut trails = TrailLayers::new(&sim);
     let mut take_screenshot = false;
+    let mut frames_drawn = 0u64;
 
     loop {
         // Update camera (pan/zoom)
@@ -107,27 +146,35 @@ async fn ui_main(config: SimulationConfig) {
         // Handle player controls
         handle_controls(&mut sim, &mut camera, &mut take_screenshot, &mut rng);
 
-        // Set camera transform for world rendering
-        if sim.config.camera_enabled {
-            set_camera(&camera.get_camera());
-        }
-
         // Blue background every frame so it stays visible
         clear_background(Color::new(0.05, 0.10, 0.35, 1.0));
 
+        // Draw the trail segments laid down since the last frame into their layers
+        trails.sync(&sim);
+
+        // Set camera transform for world rendering
+        if camera.enabled {
+            set_camera(&camera.get_camera());
+        } else {
+            set_default_camera();
+        }
+
         // Draw heatmap layers (order matters - draw base layers first)
+        if sim.heatmap_nutrients || sim.minimap_visible {
+            update_nutrient_layer(&mut layers.nutrients, &sim.state.nutrients);
+        }
         if sim.heatmap_nutrients {
-            draw_nutrients(&sim.state.nutrients, &sim.config);
+            draw_nutrients(&layers.nutrients, &sim.config);
         }
         if sim.heatmap_moisture && sim.config.soil_moisture_enabled {
-            draw_heatmap_moisture(&sim.state.soil_moisture, &sim.config);
+            draw_heatmap_moisture(&mut layers.moisture, &sim.state.soil_moisture, &sim.config);
         }
         if sim.heatmap_age {
-            draw_heatmap_age(&sim.state.hyphae, &sim.config);
+            draw_heatmap_age(&mut layers.age, &sim.state.hyphae, &sim.config);
         }
         if sim.heatmap_flow {
             draw_heatmap_flow(
-                &sim.state.connections,
+                &mut layers.flow,
                 &sim.state.hyphae,
                 &sim.hypha_flow_cache,
                 &sim.config,
@@ -135,7 +182,7 @@ async fn ui_main(config: SimulationConfig) {
         }
         if sim.heatmap_growth {
             draw_heatmap_growth(
-                &sim.state.hyphae,
+                &mut layers.growth,
                 &sim.state.nutrients,
                 &sim.state.soil_moisture,
                 &sim.state.light_exposure,
@@ -144,20 +191,20 @@ async fn ui_main(config: SimulationConfig) {
         }
 
         // Draw obstacles
-        draw_obstacles(&sim.state.obstacles, &sim.config);
+        draw_obstacles(&mut layers.obstacles, &sim.state.obstacles, &sim.config);
 
         // Draw zones (contaminants/competitors)
         if sim.config.zones_enabled {
-            draw_zones(&sim.state.zones, &sim.config);
+            draw_zones(&mut layers.zones, &sim.state.zones, &sim.config);
         }
 
-        // Redraw all past segments to keep trails visible (with fading)
+        // Draw the trails (with fading)
         // Enhanced: Age-based coloring (young=white, old=dark)
-        draw_segments(
-            &sim.state.segments,
-            sim.config.max_segment_age,
-            sim.hyphae_visible,
-        );
+        if camera.enabled && camera.zoom > MAX_LAYER_ZOOM {
+            draw_segments(&sim, camera.view_rect());
+        } else {
+            trails.draw(&sim);
+        }
 
         // Draw anastomosis connections
         draw_connections(
@@ -168,14 +215,18 @@ async fn ui_main(config: SimulationConfig) {
         );
 
         // Network Intelligence: Draw memory overlay
-        draw_memory_overlay(&sim.state.nutrient_memory, sim.memory_visible, &sim.config);
+        draw_memory_overlay(
+            &mut layers.memory,
+            &sim.state.nutrient_memory,
+            sim.memory_visible,
+            &sim.config,
+        );
 
         // Enhanced Visualization: Draw hyphae with flow/stress coloring
         // Note: This is optional and can impact performance - toggle with 'V'
         if sim.enhanced_visualization {
             draw_hyphae_enhanced(
                 &sim.state.hyphae,
-                &sim.state.connections,
                 sim.show_flow,
                 sim.show_stress,
                 &sim.hypha_flow_cache,
@@ -187,13 +238,11 @@ async fn ui_main(config: SimulationConfig) {
         draw_fruit_bodies(&sim.state.fruit_bodies, &sim.state.hyphae, &sim.config);
 
         // Reset camera for UI elements (minimap, stats) - these should not be affected by pan/zoom
-        if sim.config.camera_enabled {
-            set_camera(&Camera2D::default());
-        }
+        set_default_camera();
 
         // Minimap overlay
         draw_minimap(
-            &sim.state.nutrients,
+            &layers.nutrients,
             &sim.state.hyphae,
             sim.minimap_visible,
             &sim.config,
@@ -211,21 +260,8 @@ async fn ui_main(config: SimulationConfig) {
             }
         }
 
-        // Calculate statistics via simulation API
-        let (hyphae_count, spores_count, connections_count, fruit_count, avg_energy, _total_energy) =
-            sim.stats();
-
         // Draw statistics overlay (always visible)
-        draw_stats_and_help(
-            hyphae_count,
-            spores_count,
-            connections_count,
-            fruit_count,
-            avg_energy,
-            sim.paused,
-            sim.speed_multiplier,
-            Some(&sim.state.weather),
-        );
+        draw_stats_and_help(&sim);
 
         // Draw help popup if visible
         if sim.help_popup_visible {
@@ -244,14 +280,13 @@ async fn ui_main(config: SimulationConfig) {
             );
         }
 
+        frames_drawn += 1;
+        let last_frame = screenshot_after.is_some_and(|frames| frames_drawn >= frames);
+
         // Take screenshot if requested
-        if take_screenshot {
+        if take_screenshot || last_frame {
             take_screenshot = false;
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs();
-            let filename = format!("mycorust_screenshot_{}.png", timestamp);
+            let filename = format!("mycorust_screenshot_{}.png", unix_timestamp());
 
             // Capture screenshot using macroquad's screen texture
             match capture_screenshot(&filename) {
@@ -263,15 +298,17 @@ async fn ui_main(config: SimulationConfig) {
                 }
             }
         }
+        if last_frame {
+            return;
+        }
 
         next_frame().await;
     }
 }
 
 #[cfg(feature = "ui")]
-fn window_conf() -> Conf {
-    // Try to load config to set window size, fall back to defaults if not available
-    let config = SimulationConfig::from_default_paths();
+fn window_conf(config: &SimulationConfig) -> Conf {
+    // The window shows the whole grid
     let width = (config.grid_size as f32 * config.cell_size) as i32;
     let height = (config.grid_size as f32 * config.cell_size) as i32;
 
@@ -319,26 +356,6 @@ fn capture_screenshot(filename: &str) -> Result<(), Box<dyn std::error::Error>> 
 
     // Save the image as PNG
     img.save(filename)?;
-
-    Ok(())
-}
-
-/// Headless mode - runs HTTP API server
-async fn headless_main(
-    port: u16,
-    config: SimulationConfig,
-) -> Result<(), Box<dyn std::error::Error>> {
-    use api::run_server;
-    use api::ApiState;
-
-    let mut rng = thread_rng();
-    let sim = Simulation::with_config(&mut rng, config);
-
-    // Create API state
-    let api_state = ApiState::new(sim);
-
-    // Run the server
-    run_server(api_state, port).await?;
 
     Ok(())
 }

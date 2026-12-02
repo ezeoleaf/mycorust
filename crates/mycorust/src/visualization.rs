@@ -2,9 +2,110 @@ use macroquad::prelude::*;
 
 use crate::controls::get_controls_text;
 use mycorust_core::config::SimulationConfig;
+use mycorust_core::grid::Grid;
 use mycorust_core::hypha::Hypha;
 use mycorust_core::nutrients::NutrientGrid;
-use mycorust_core::types::{Connection, FruitBody, Segment};
+use mycorust_core::simulation::{light_growth_factor, moisture_growth_factor, Simulation};
+use mycorust_core::types::{Connection, FruitBody, Zone, ZoneType};
+
+/// One texel per grid cell, drawn as a single quad instead of a rectangle per cell.
+pub struct GridTexture {
+    image: Image,
+    texture: Texture2D,
+}
+
+impl GridTexture {
+    pub fn new(grid_size: usize) -> Self {
+        let size = grid_size.min(u16::MAX as usize) as u16;
+        let image = Image::gen_image_color(size, size, BLANK);
+        let texture = Texture2D::from_image(&image);
+        texture.set_filter(FilterMode::Nearest);
+        Self { image, texture }
+    }
+
+    /// Recolour every cell from `color(x, y)` and upload the result.
+    fn paint(&mut self, mut color: impl FnMut(usize, usize) -> Color) {
+        let size = self.image.width as usize;
+        for (i, texel) in self.image.get_image_data_mut().iter_mut().enumerate() {
+            *texel = color(i % size, i / size).into();
+        }
+        self.texture.update(&self.image);
+    }
+
+    fn draw(&self, x: f32, y: f32, size: f32) {
+        draw_texture_ex(
+            &self.texture,
+            x,
+            y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(size, size)),
+                ..Default::default()
+            },
+        );
+    }
+
+    /// Draw over the whole world.
+    fn draw_world(&self, config: &SimulationConfig) {
+        self.draw(0.0, 0.0, config.grid_size as f32 * config.cell_size);
+    }
+}
+
+/// The grid-sized layers. Each needs its own texture: draws are batched, so a
+/// shared one would show whatever was painted last.
+pub struct GridLayers {
+    pub nutrients: GridTexture,
+    pub moisture: GridTexture,
+    pub age: GridTexture,
+    pub flow: GridTexture,
+    pub growth: GridTexture,
+    pub memory: GridTexture,
+    pub zones: GridTexture,
+    pub obstacles: GridTexture,
+}
+
+impl GridLayers {
+    pub fn new(grid_size: usize) -> Self {
+        Self {
+            nutrients: GridTexture::new(grid_size),
+            moisture: GridTexture::new(grid_size),
+            age: GridTexture::new(grid_size),
+            flow: GridTexture::new(grid_size),
+            growth: GridTexture::new(grid_size),
+            memory: GridTexture::new(grid_size),
+            zones: GridTexture::new(grid_size),
+            obstacles: GridTexture::new(grid_size),
+        }
+    }
+}
+
+/// Tint for a species' trails and tips; species 0 keeps the classic white.
+pub fn species_color(species: u8) -> Color {
+    const PALETTE: [(f32, f32, f32); 6] = [
+        (1.0, 1.0, 1.0),
+        (1.0, 0.72, 0.35),
+        (0.45, 0.85, 1.0),
+        (0.8, 0.6, 1.0),
+        (0.6, 1.0, 0.6),
+        (1.0, 0.55, 0.7),
+    ];
+    let (r, g, b) = PALETTE[species as usize % PALETTE.len()];
+    Color::new(r, g, b, 1.0)
+}
+
+/// Trail colour by age: young = white and opaque, old = dark grey/blue and faint.
+pub fn trail_fade(age: f32, max_segment_age: f32) -> Color {
+    let age_normalized = (age / max_segment_age).clamp(0.0, 1.0);
+    Color::new(
+        1.0 - age_normalized * 0.7,
+        1.0 - age_normalized * 0.7,
+        1.0 - age_normalized * 0.5,
+        1.0 - age_normalized,
+    )
+}
+
+/// Trails more transparent than this are not worth drawing.
+pub const TRAIL_ALPHA_THRESHOLD: f32 = 0.02;
 
 fn nutrient_color(sugar: f32, nitrogen: f32) -> Color {
     let s = sugar.clamp(0.0, 1.0);
@@ -15,359 +116,227 @@ fn nutrient_color(sugar: f32, nitrogen: f32) -> Color {
     Color::new(r, g, b, 1.0)
 }
 
-pub fn draw_nutrients(nutrients: &NutrientGrid, config: &SimulationConfig) {
-    let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            let sugar = nutrients.sugar[x][y];
-            let nitrogen = nutrients.nitrogen[x][y];
-            let color = nutrient_color(sugar, nitrogen);
-            draw_rectangle(
-                x as f32 * cell_size,
-                y as f32 * cell_size,
-                cell_size,
-                cell_size,
-                color,
-            );
-        }
-    }
+/// Repaint the nutrient layer; the nutrient heatmap and the minimap both show it.
+pub fn update_nutrient_layer(layer: &mut GridTexture, nutrients: &NutrientGrid) {
+    layer.paint(|x, y| nutrient_color(nutrients.sugar[(x, y)], nutrients.nitrogen[(x, y)]));
+}
+
+pub fn draw_nutrients(layer: &GridTexture, config: &SimulationConfig) {
+    layer.draw_world(config);
 }
 
 // Heatmap: Draw moisture overlay
-pub fn draw_heatmap_moisture(moisture: &[Vec<f32>], config: &SimulationConfig) {
-    let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            let m = moisture[x][y];
-            // Blue gradient: dark blue (dry) to light blue (wet)
-            let color = Color::new(0.0, 0.3, 0.8, m * 0.6);
-            draw_rectangle(
-                x as f32 * cell_size,
-                y as f32 * cell_size,
-                cell_size,
-                cell_size,
-                color,
-            );
-        }
-    }
+pub fn draw_heatmap_moisture(
+    layer: &mut GridTexture,
+    moisture: &Grid<f32>,
+    config: &SimulationConfig,
+) {
+    // Blue gradient: dark blue (dry) to light blue (wet)
+    layer.paint(|x, y| Color::new(0.0, 0.3, 0.8, moisture[(x, y)] * 0.6));
+    layer.draw_world(config);
 }
 
 // Heatmap: Draw hyphal age overlay
-pub fn draw_heatmap_age(hyphae: &[Hypha], config: &SimulationConfig) {
+pub fn draw_heatmap_age(layer: &mut GridTexture, hyphae: &[Hypha], config: &SimulationConfig) {
     let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    let mut age_map = vec![vec![0.0f32; grid_size]; grid_size];
-    let mut count_map = vec![vec![0u32; grid_size]; grid_size];
+    let mut age_map = Grid::new(grid_size, 0.0f32);
+    let mut count_map = Grid::new(grid_size, 0u32);
 
     // Accumulate age values per cell
     for h in hyphae.iter().filter(|h| h.alive) {
         let xi = h.x as usize;
         let yi = h.y as usize;
         if xi < grid_size && yi < grid_size {
-            age_map[xi][yi] += h.age;
-            count_map[xi][yi] += 1;
+            age_map[(xi, yi)] += h.age;
+            count_map[(xi, yi)] += 1;
         }
     }
 
     // Draw average age per cell
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            if count_map[x][y] > 0 {
-                let avg_age = age_map[x][y] / count_map[x][y] as f32;
-                // Normalize age (assuming max age around 100)
-                let normalized = (avg_age / 100.0).min(1.0);
-                // Green to yellow to red gradient (young to old)
-                let color = if normalized < 0.5 {
-                    // Green to yellow
-                    Color::new(0.0 + normalized * 2.0, 0.8, 0.0, normalized * 0.6)
-                } else {
-                    // Yellow to red
-                    Color::new(1.0, 0.8 - (normalized - 0.5) * 1.6, 0.0, normalized * 0.6)
-                };
-                draw_rectangle(
-                    x as f32 * cell_size,
-                    y as f32 * cell_size,
-                    cell_size,
-                    cell_size,
-                    color,
-                );
-            }
+    layer.paint(|x, y| {
+        let count = count_map[(x, y)];
+        if count == 0 {
+            return BLANK;
         }
-    }
+        let avg_age = age_map[(x, y)] / count as f32;
+        // Normalize age (assuming max age around 100)
+        let normalized = (avg_age / 100.0).min(1.0);
+        // Green to yellow to red gradient (young to old)
+        if normalized < 0.5 {
+            // Green to yellow
+            Color::new(0.0 + normalized * 2.0, 0.8, 0.0, normalized * 0.6)
+        } else {
+            // Yellow to red
+            Color::new(1.0, 0.8 - (normalized - 0.5) * 1.6, 0.0, normalized * 0.6)
+        }
+    });
+    layer.draw_world(config);
 }
 
 // Heatmap: Draw resource flow overlay
 pub fn draw_heatmap_flow(
-    _connections: &[Connection],
+    layer: &mut GridTexture,
     hyphae: &[Hypha],
     flow_cache: &[f32],
     config: &SimulationConfig,
 ) {
     let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    let mut flow_map = vec![vec![0.0f32; grid_size]; grid_size];
+    let mut flow_map = Grid::new(grid_size, 0.0f32);
 
     // Accumulate flow values per cell
     for (idx, h) in hyphae.iter().enumerate().filter(|(_, h)| h.alive) {
         let xi = h.x as usize;
         let yi = h.y as usize;
         if xi < grid_size && yi < grid_size {
-            let flow = if idx < flow_cache.len() {
-                flow_cache[idx]
-            } else {
-                0.0
-            };
-            flow_map[xi][yi] += flow;
+            flow_map[(xi, yi)] += flow_cache.get(idx).copied().unwrap_or(0.0);
         }
     }
 
     // Draw flow intensity
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            let flow = flow_map[x][y];
-            if flow > 0.01 {
-                // Normalize flow (assuming max around 1.0)
-                let normalized = (flow * 10.0).min(1.0);
-                // Cyan to white gradient (low to high flow)
-                let color = Color::new(
-                    0.0 + normalized * 0.5,
-                    0.8 + normalized * 0.2,
-                    1.0,
-                    normalized * 0.7,
-                );
-                draw_rectangle(
-                    x as f32 * cell_size,
-                    y as f32 * cell_size,
-                    cell_size,
-                    cell_size,
-                    color,
-                );
-            }
+    layer.paint(|x, y| {
+        let flow = flow_map[(x, y)];
+        if flow <= 0.01 {
+            return BLANK;
         }
-    }
+        // Normalize flow (assuming max around 1.0)
+        let normalized = (flow * 10.0).min(1.0);
+        // Cyan to white gradient (low to high flow)
+        Color::new(
+            0.0 + normalized * 0.5,
+            0.8 + normalized * 0.2,
+            1.0,
+            normalized * 0.7,
+        )
+    });
+    layer.draw_world(config);
 }
 
 // Heatmap: Draw growth probability overlay
 pub fn draw_heatmap_growth(
-    _hyphae: &[Hypha],
+    layer: &mut GridTexture,
     nutrients: &NutrientGrid,
-    moisture: &[Vec<f32>],
-    light_exposure: &[Vec<f32>],
+    moisture: &Grid<f32>,
+    light_exposure: &Grid<f32>,
     config: &SimulationConfig,
 ) {
-    let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
+    layer.paint(|x, y| {
+        // Calculate growth probability based on multiple factors
+        let total_nutrient = nutrients.total_at(x, y);
 
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            // Calculate growth probability based on multiple factors
-            let sugar = nutrients.sugar[x][y];
-            let nitrogen = nutrients.nitrogen[x][y];
-            let total_nutrient = sugar + nitrogen * 0.5;
+        // Moisture and light factors, as the simulation applies them
+        let moisture_factor = if config.soil_moisture_enabled {
+            moisture_growth_factor(moisture[(x, y)], config.moisture_growth_multiplier)
+        } else {
+            1.0
+        };
+        let light_factor = if config.light_exposure_enabled {
+            light_growth_factor(light_exposure[(x, y)], config.light_growth_penalty)
+        } else {
+            1.0
+        };
 
-            // Moisture factor
-            let moisture_factor = if config.soil_moisture_enabled {
-                let m = moisture[x][y];
-                if m < 0.3 {
-                    0.4 + (m / 0.3) * 0.4
-                } else if m <= 0.8 {
-                    1.0
-                } else {
-                    1.0 - (m - 0.8) / 0.2 * 0.3
-                }
-            } else {
-                1.0
-            };
-
-            // Light factor
-            let light_factor = if config.light_exposure_enabled {
-                let light = light_exposure[x][y];
-                1.0 - (light * config.light_growth_penalty)
-            } else {
-                1.0
-            };
-
-            // Combined growth probability
-            let growth_prob = total_nutrient * moisture_factor * light_factor;
-
-            if growth_prob > 0.01 {
-                // Normalize to 0-1
-                let normalized = growth_prob.min(1.0);
-                // Purple to pink gradient (low to high growth probability)
-                let color = Color::new(
-                    0.8 + normalized * 0.2,
-                    0.2 + normalized * 0.3,
-                    0.6 + normalized * 0.4,
-                    normalized * 0.6,
-                );
-                draw_rectangle(
-                    x as f32 * cell_size,
-                    y as f32 * cell_size,
-                    cell_size,
-                    cell_size,
-                    color,
-                );
-            }
+        // Combined growth probability
+        let growth_prob = total_nutrient * moisture_factor * light_factor;
+        if growth_prob <= 0.01 {
+            return BLANK;
         }
-    }
+        // Normalize to 0-1
+        let normalized = growth_prob.min(1.0);
+        // Purple to pink gradient (low to high growth probability)
+        Color::new(
+            0.8 + normalized * 0.2,
+            0.2 + normalized * 0.3,
+            0.6 + normalized * 0.4,
+            normalized * 0.6,
+        )
+    });
+    layer.draw_world(config);
 }
 
 // Network Intelligence: Draw memory overlay (subtle purple/blue tint)
-pub fn draw_memory_overlay(memory: &[Vec<f32>], memory_visible: bool, config: &SimulationConfig) {
+pub fn draw_memory_overlay(
+    layer: &mut GridTexture,
+    memory: &Grid<f32>,
+    memory_visible: bool,
+    config: &SimulationConfig,
+) {
     if !memory_visible {
         return;
     }
-    let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            let mem_val = memory[x][y];
-            // Lower threshold to show memory values that accumulate over time
-            // Memory values are small (0.003 max per update) but accumulate, so threshold of 0.001 is appropriate
-            if mem_val > 0.001 {
-                // Purple/blue overlay for memory
-                // Scale alpha more aggressively to make memory visible even at low values
-                // Memory values range from ~0.001 to 1.0, so we scale to make them visible
-                let alpha = (mem_val * 0.5).min(0.6); // More visible overlay, capped at 0.6 for readability
-                let purple = Color::new(0.6, 0.2, 0.9, alpha); // Brighter purple for better visibility
-                draw_rectangle(
-                    x as f32 * cell_size,
-                    y as f32 * cell_size,
-                    cell_size,
-                    cell_size,
-                    purple,
-                );
-            }
+    layer.paint(|x, y| {
+        let mem_val = memory[(x, y)];
+        // Lower threshold to show memory values that accumulate over time
+        // Memory values are small (0.003 max per update) but accumulate, so threshold of 0.001 is appropriate
+        if mem_val <= 0.001 {
+            return BLANK;
         }
-    }
+        // Purple/blue overlay for memory
+        // Scale alpha more aggressively to make memory visible even at low values
+        // Memory values range from ~0.001 to 1.0, so we scale to make them visible
+        let alpha = (mem_val * 0.5).min(0.6); // More visible overlay, capped at 0.6 for readability
+        Color::new(0.6, 0.2, 0.9, alpha) // Brighter purple for better visibility
+    });
+    layer.draw_world(config);
 }
 
-pub fn draw_zones(zones: &[Vec<mycorust_core::types::Zone>], config: &SimulationConfig) {
-    use mycorust_core::types::ZoneType;
-    let cell_size = config.cell_size;
-
-    for x in 0..zones.len() {
-        for y in 0..zones[x].len() {
-            let zone = &zones[x][y];
-            if zone.zone_type == ZoneType::None {
-                continue;
-            }
-
-            let px = x as f32 * cell_size;
-            let py = y as f32 * cell_size;
-            let alpha = zone.intensity * 0.3; // Semi-transparent
-
-            let color = match zone.zone_type {
-                ZoneType::Toxic => Color::new(1.0, 0.2, 0.2, alpha), // Red for toxic
-                ZoneType::Competitor => Color::new(0.8, 0.8, 0.2, alpha), // Yellow for competitors
-                ZoneType::Deadwood => Color::new(0.4, 0.3, 0.2, alpha), // Brown for deadwood
-                ZoneType::None => continue,
-            };
-
-            draw_rectangle(px, py, cell_size, cell_size, color);
+pub fn draw_zones(layer: &mut GridTexture, zones: &Grid<Zone>, config: &SimulationConfig) {
+    layer.paint(|x, y| {
+        let zone = &zones[(x, y)];
+        let alpha = zone.intensity * 0.3; // Semi-transparent
+        match zone.zone_type {
+            ZoneType::Toxic => Color::new(1.0, 0.2, 0.2, alpha), // Red for toxic
+            ZoneType::Competitor => Color::new(0.8, 0.8, 0.2, alpha), // Yellow for competitors
+            ZoneType::Deadwood => Color::new(0.4, 0.3, 0.2, alpha), // Brown for deadwood
+            ZoneType::None => BLANK,
         }
-    }
+    });
+    layer.draw_world(config);
 }
 
-pub fn draw_obstacles(obstacles: &[Vec<bool>], config: &SimulationConfig) {
-    let grid_size = config.grid_size;
-    let cell_size = config.cell_size;
-    #[allow(clippy::needless_range_loop)]
-    for x in 0..grid_size {
-        for y in 0..grid_size {
-            if obstacles[x][y] {
-                draw_rectangle(
-                    x as f32 * cell_size,
-                    y as f32 * cell_size,
-                    cell_size,
-                    cell_size,
-                    Color::new(0.05, 0.05, 0.05, 1.0),
-                );
-            }
+pub fn draw_obstacles(layer: &mut GridTexture, obstacles: &Grid<bool>, config: &SimulationConfig) {
+    layer.paint(|x, y| {
+        if obstacles[(x, y)] {
+            Color::new(0.05, 0.05, 0.05, 1.0)
+        } else {
+            BLANK
         }
-    }
+    });
+    layer.draw_world(config);
 }
 
-pub fn draw_segments(segments: &[Segment], max_segment_age: f32, hyphae_visible: bool) {
-    if !hyphae_visible || segments.is_empty() {
+/// Draw the trails inside `view` one line at a time. Only worth it when zoomed
+/// in, where few segments are visible and the trail layers would look soft.
+pub fn draw_segments(sim: &Simulation, view: Rect) {
+    if !sim.hyphae_visible {
         return;
     }
+    let max_segment_age = sim.config.max_segment_age;
+    let margin = 4.0;
+    let (min_x, min_y) = (view.x - margin, view.y - margin);
+    let (max_x, max_y) = (view.right() + margin, view.bottom() + margin);
 
-    // Performance: Use adaptive quality reduction instead of skipping to prevent blinking
-    // This maintains visibility while improving performance
-    let fps = get_fps();
-
-    // Calculate quality factor based on FPS (1.0 = full quality, 0.7 = reduced quality)
-    let quality_factor = if fps < 20 {
-        0.7 // Reduce quality when FPS is very low
-    } else if fps < 35 {
-        0.85 // Slightly reduce quality when FPS is moderate
-    } else {
-        1.0 // Full quality when FPS is good
-    };
-
-    // Adjust alpha threshold based on quality (skip more transparent segments when quality is low)
-    let alpha_threshold = if quality_factor < 0.8 {
-        0.03 // Skip more transparent segments
-    } else {
-        0.02 // Normal threshold
-    };
-
-    // Performance: Only do spatial culling if we have many segments (optimization)
-    let use_culling = segments.len() > 1500; // Increased threshold to reduce culling overhead
-    let (min_x, min_y, max_x, max_y) = if use_culling {
-        let screen_width = screen_width();
-        let screen_height = screen_height();
-        let margin = 100.0;
-        (
-            -margin,
-            -margin,
-            screen_width + margin,
-            screen_height + margin,
-        )
-    } else {
-        (0.0, 0.0, 0.0, 0.0) // Dummy values, won't be used
-    };
-
-    for segment in segments.iter() {
-        // Performance: Spatial culling (only if many segments)
-        if use_culling {
-            let mid_x = (segment.from.x + segment.to.x) * 0.5;
-            let mid_y = (segment.from.y + segment.to.y) * 0.5;
-            if mid_x < min_x || mid_x > max_x || mid_y < min_y || mid_y > max_y {
-                continue;
-            }
-        }
-
-        let age_factor = 1.0 - (segment.age / max_segment_age);
-        let alpha = age_factor.clamp(0.0, 1.0);
-
-        // Skip very transparent segments for performance
-        if alpha < alpha_threshold {
+    for segment in sim.state.segments.iter() {
+        // Spatial culling
+        let mid_x = (segment.from.x + segment.to.x) * 0.5;
+        let mid_y = (segment.from.y + segment.to.y) * 0.5;
+        if mid_x < min_x || mid_x > max_x || mid_y < min_y || mid_y > max_y {
             continue;
         }
 
         // Age-based coloring: young = white, old = dark gray/blue
-        let age_normalized = (segment.age / max_segment_age).min(1.0);
-        let r = 1.0 - age_normalized * 0.7;
-        let g = 1.0 - age_normalized * 0.7;
-        let b = 1.0 - age_normalized * 0.5;
-
-        // Reduce line thickness and alpha based on quality factor instead of skipping
-        // This maintains visibility while improving performance
-        let line_thickness = 1.5 * quality_factor;
-        let adjusted_alpha = alpha * (0.7 + quality_factor * 0.3); // Reduce alpha slightly when quality is low
-
-        let color = Color::new(r, g, b, adjusted_alpha);
+        let fade = trail_fade(sim.segment_age(segment), max_segment_age);
+        // Skip very transparent segments for performance
+        if fade.a < TRAIL_ALPHA_THRESHOLD {
+            continue;
+        }
+        let tint = species_color(segment.species);
         draw_line(
             segment.from.x,
             segment.from.y,
             segment.to.x,
             segment.to.y,
-            line_thickness,
-            color,
+            crate::trails::TRAIL_THICKNESS,
+            Color::new(fade.r * tint.r, fade.g * tint.g, fade.b * tint.b, fade.a),
         );
     }
 }
@@ -375,8 +344,7 @@ pub fn draw_segments(segments: &[Segment], max_segment_age: f32, hyphae_visible:
 // Enhanced visualization: Draw hyphae with flow intensity and stress coloring
 // Performance: Optimized with cached values and efficient lookups
 pub fn draw_hyphae_enhanced(
-    hyphae: &[mycorust_core::hypha::Hypha],
-    _connections: &[Connection], // Not used directly, flow comes from cache
+    hyphae: &[Hypha],
     show_flow: bool,
     show_stress: bool,
     hypha_flow_cache: &[f32], // Pre-computed flow values per hypha index
@@ -423,7 +391,8 @@ pub fn draw_hyphae_enhanced(
         // Reduce radius and alpha based on quality factor instead of skipping
         let base_radius = 2.0;
         let base_alpha = 0.8;
-        let mut color = Color::new(1.0, 1.0, 1.0, base_alpha * quality_factor);
+        let mut color = species_color(h.species);
+        color.a = base_alpha * quality_factor;
         let mut radius = base_radius * quality_factor;
 
         // Hyphal Senescence: Brown/grey decay color for dying hyphae
@@ -600,7 +569,7 @@ pub fn draw_connections(
 }
 
 pub fn draw_minimap(
-    nutrients: &NutrientGrid,
+    nutrients: &GridTexture,
     hyphae: &[Hypha],
     minimap_visible: bool,
     config: &SimulationConfig,
@@ -626,32 +595,20 @@ pub fn draw_minimap(
         Color::new(0.0, 0.0, 0.0, 0.4),
     );
 
-    // Nutrients heatmap (downsampled)
-    let step = 2usize;
-    for x in (0..grid_size).step_by(step) {
-        for y in (0..grid_size).step_by(step) {
-            let sugar = nutrients.sugar[x][y];
-            let nitrogen = nutrients.nitrogen[x][y];
-            let c = nutrient_color(sugar, nitrogen);
-            let px = x0 + x as f32 * map_scale;
-            let py = y0 + y as f32 * map_scale;
-            draw_rectangle(px, py, map_scale * step as f32, map_scale * step as f32, c);
-        }
-    }
+    // Nutrients heatmap (the nutrient layer, scaled down)
+    nutrients.draw(x0, y0, w);
 
     // Hyphae points
     for hph in hyphae.iter().filter(|h| h.alive) {
         let px = x0 + hph.x * map_scale;
         let py = y0 + hph.y * map_scale;
-        draw_circle(px, py, 1.2, Color::new(1.0, 1.0, 1.0, 0.9));
+        let mut color = species_color(hph.species);
+        color.a = 0.9;
+        draw_circle(px, py, 1.2, color);
     }
 }
 
-pub fn draw_fruit_bodies(
-    fruit_bodies: &[FruitBody],
-    hyphae: &[mycorust_core::hypha::Hypha],
-    config: &SimulationConfig,
-) {
+pub fn draw_fruit_bodies(fruit_bodies: &[FruitBody], hyphae: &[Hypha], config: &SimulationConfig) {
     let cell_size = config.cell_size;
     for f in fruit_bodies {
         let stem_h = 10.0;
@@ -663,7 +620,10 @@ pub fn draw_fruit_bodies(
         // Transfer radius in grid units (matches simulation)
         let transfer_radius_grid = 20.0; // Updated to match simulation
         let transfer_radius_sq = transfer_radius_grid * transfer_radius_grid;
-        for h in hyphae.iter().filter(|h| h.alive && h.energy > 0.05) {
+        for h in hyphae
+            .iter()
+            .filter(|h| h.alive && h.species == f.species && h.energy > 0.05)
+        {
             let hx = h.x * cell_size;
             let hy = h.y * cell_size;
             // Check distance in grid units
@@ -716,27 +676,22 @@ pub fn draw_fruit_bodies(
     }
 }
 
-pub fn draw_stats_and_help(
-    hyphae_count: usize,
-    spores_count: usize,
-    connections_count: usize,
-    fruit_count: usize,
-    avg_energy: f32,
-    paused: bool,
-    speed_multiplier: f32,
-    weather: Option<&mycorust_core::weather::Weather>,
-) {
+pub fn draw_stats_and_help(sim: &Simulation) {
+    // Calculate statistics via simulation API
+    let (hyphae_count, spores_count, connections_count, fruit_count, avg_energy, _total_energy) =
+        sim.stats();
     let fps = get_fps();
     let stats_part1_text = format!(
         "Hyphae: {} | Spores: {} | Connections: {} | Fruits: {} | Avg Energy: {:.2}",
         hyphae_count, spores_count, connections_count, fruit_count, avg_energy,
     );
     draw_text(&stats_part1_text, 10.0, 20.0, 20.0, WHITE);
-    let stats_part2_text = format!("Speed: {:.1}x | FPS: {:.0}", speed_multiplier, fps);
+    let stats_part2_text = format!("Speed: {:.1}x | FPS: {:.0}", sim.speed_multiplier, fps);
     draw_text(&stats_part2_text, 10.0, 40.0, 20.0, WHITE);
 
     // Weather information
-    if let Some(w) = weather {
+    {
+        let w = &sim.state.weather;
         let temp_c = w.temperature_celsius_approx();
         let temp_color = if temp_c < 10.0 {
             Color::new(0.5, 0.7, 1.0, 1.0) // Cold: blue
@@ -787,12 +742,25 @@ pub fn draw_stats_and_help(
         );
     }
 
-    if paused {
-        draw_text("PAUSED - Press SPACE to resume", 10.0, 100.0, 20.0, YELLOW);
+    let mut y = 100.0;
+    if sim.paused {
+        draw_text("PAUSED - Press SPACE to resume", 10.0, y, 20.0, YELLOW);
+        y += 20.0;
     }
 
-    // Show hint to press ? for help (only when popup is not visible)
-    // This will be controlled by the help_popup_visible flag passed from main
+    // Living hyphae per species, in the species' trail colour
+    if sim.config.species_count() > 1 {
+        for (species, count) in sim.species_counts().into_iter().enumerate() {
+            let name = &sim.config.species_traits(species as u8).name;
+            let label = if name.is_empty() {
+                format!("Species {}: {}", species + 1, count)
+            } else {
+                format!("{}: {}", name, count)
+            };
+            draw_text(&label, 10.0, y, 16.0, species_color(species as u8));
+            y += 18.0;
+        }
+    }
 }
 
 /// Draw help popup window with controls

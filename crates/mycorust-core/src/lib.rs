@@ -5,6 +5,8 @@
 //! Interactive visualization lives in `mycorust`; experiments live in `ideas/*`.
 
 pub mod config;
+pub mod graph;
+pub mod grid;
 pub mod hypha;
 pub mod metrics;
 pub mod nutrients;
@@ -13,8 +15,14 @@ pub mod spore;
 pub mod types;
 pub mod weather;
 
-pub use config::SimulationConfig;
+pub use config::{SimulationConfig, SpeciesConfig};
+pub use graph::{EdgeKind, GraphEdge, GraphNode, MyceliumGraph};
+pub use grid::Grid;
+pub use hypha::Hypha;
 pub use metrics::{analyze, nearest_hypha, shortest_path_length, NetworkMetrics};
-pub use simulation::{Simulation, SimulationState};
+pub use simulation::{
+    light_growth_factor, moisture_growth_factor, Simulation, SimulationState, SnapshotError,
+};
+pub use spore::Spore;
 pub use types::{Connection, FruitBody, Segment, Vec2, Zone, ZoneType};
 pub use weather::{EnvironmentalStress, Season, Weather};
