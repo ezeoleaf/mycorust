@@ -1,0 +1,223 @@
+# The Kantō plain around Tokyo, as in the slime mould experiment of Tero et
+# al., "Rules for Biologically Inspired Adaptive Network Design", Science 327
+# (2010): food on the towns, the coast as a wall, the mountains as bright
+# light.
+#
+# Everything here is drawn by hand and only roughly right. The towns are not
+# the paper's 36 food sources, the coast is a few dozen straight lines, and
+# the rail links are a simplified reading of today's network.
+
+name: tokyo
+# Plain letters: the window's font has no macrons
+title: Tokyo and the Kanto plain
+km_per_cell: 1.0
+grid_size: 200
+# Middle of the map; the grid spans 200 km around it
+center: {lon: 139.92, lat: 35.79}
+home: Tokyo
+
+# The main station of each town
+towns:
+  - {name: Tokyo, lat: 35.681, lon: 139.767}
+  - {name: Yokohama, lat: 35.466, lon: 139.622}
+  - {name: Kawasaki, lat: 35.531, lon: 139.697}
+  - {name: Chiba, lat: 35.613, lon: 140.113}
+  - {name: Saitama, lat: 35.906, lon: 139.624}
+  - {name: Hachioji, lat: 35.656, lon: 139.339}
+  - {name: Tachikawa, lat: 35.698, lon: 139.414}
+  - {name: Machida, lat: 35.542, lon: 139.445}
+  - {name: Yokosuka, lat: 35.281, lon: 139.672}
+  - {name: Fujisawa, lat: 35.339, lon: 139.487}
+  - {name: Odawara, lat: 35.256, lon: 139.155}
+  - {name: Atsugi, lat: 35.439, lon: 139.364}
+  - {name: Kawagoe, lat: 35.907, lon: 139.483}
+  - {name: Tokorozawa, lat: 35.787, lon: 139.473}
+  - {name: Kumagaya, lat: 36.139, lon: 139.390}
+  - {name: Takasaki, lat: 36.322, lon: 139.013}
+  - {name: Maebashi, lat: 36.383, lon: 139.073}
+  - {name: Utsunomiya, lat: 36.559, lon: 139.898}
+  - {name: Oyama, lat: 36.313, lon: 139.806}
+  - {name: Mito, lat: 36.371, lon: 140.476}
+  - {name: Tsukuba, lat: 36.083, lon: 140.111}
+  - {name: Tsuchiura, lat: 36.079, lon: 140.206}
+  - {name: Kashiwa, lat: 35.862, lon: 139.971}
+  - {name: Matsudo, lat: 35.784, lon: 139.901}
+  - {name: Funabashi, lat: 35.701, lon: 139.985}
+  - {name: Narita, lat: 35.777, lon: 140.318}
+  - {name: Kisarazu, lat: 35.381, lon: 139.925}
+  - {name: Choshi, lat: 35.729, lon: 140.827}
+  - {name: Mobara, lat: 35.428, lon: 140.288}
+  - {name: Tateyama, lat: 34.996, lon: 139.870}
+  - {name: Chichibu, lat: 35.992, lon: 139.085}
+  - {name: Ome, lat: 35.788, lon: 139.276}
+  - {name: Koga, lat: 36.193, lon: 139.709}
+  - {name: Kasukabe, lat: 35.975, lon: 139.752}
+  - {name: Ashikaga, lat: 36.341, lon: 139.450}
+  - {name: Kashima, lat: 35.966, lon: 140.645}
+
+# The land as one polygon of [longitude, latitude], clockwise from the
+# north-west. The inland sides run well outside the map.
+coast:
+  - [138.50, 37.00]
+  - [140.78, 37.00]
+  # Hitachi and Ōarai
+  - [140.72, 36.70]
+  - [140.63, 36.50]
+  - [140.62, 36.38]
+  - [140.60, 36.31]
+  # Kashima coast down to Cape Inubō
+  - [140.57, 36.15]
+  - [140.70, 35.93]
+  - [140.87, 35.71]
+  # Kujūkuri beach
+  - [140.65, 35.70]
+  - [140.50, 35.60]
+  - [140.42, 35.48]
+  - [140.39, 35.37]
+  # Outer Bōsō
+  - [140.41, 35.30]
+  - [140.31, 35.15]
+  - [140.10, 35.10]
+  - [139.96, 34.95]
+  - [139.89, 34.90]
+  # Tateyama bay and up the inside of Bōsō to Cape Futtsu
+  - [139.75, 34.975]
+  - [139.85, 35.00]
+  - [139.83, 35.04]
+  - [139.82, 35.17]
+  - [139.78, 35.31]
+  # East shore of Tokyo bay
+  - [139.91, 35.38]
+  - [139.95, 35.45]
+  - [140.07, 35.53]
+  - [140.10, 35.60]
+  - [139.98, 35.68]
+  # Tokyo, Kawasaki, Yokohama
+  - [139.90, 35.64]
+  - [139.80, 35.62]
+  - [139.79, 35.55]
+  - [139.75, 35.51]
+  - [139.65, 35.45]
+  # Miura peninsula
+  - [139.68, 35.41]
+  - [139.64, 35.34]
+  - [139.68, 35.29]
+  - [139.745, 35.255]
+  - [139.72, 35.22]
+  - [139.62, 35.13]
+  - [139.61, 35.20]
+  # Sagami bay
+  - [139.57, 35.29]
+  - [139.55, 35.305]
+  - [139.48, 35.305]
+  - [139.35, 35.315]
+  - [139.16, 35.245]
+  # East coast of Izu
+  - [139.14, 35.15]
+  - [139.08, 35.10]
+  - [139.10, 34.97]
+  - [139.13, 34.50]
+  - [138.50, 34.50]
+
+lakes:
+  # Lake Kasumigaura, east of Tsuchiura
+  - - [140.23, 36.07]
+    - [140.30, 36.10]
+    - [140.34, 36.16]
+    - [140.38, 36.13]
+    - [140.36, 36.06]
+    - [140.45, 36.02]
+    - [140.50, 35.97]
+    - [140.44, 35.94]
+    - [140.36, 35.98]
+    - [140.28, 36.02]
+
+# Ranges as round hills, as high as 1 at the top
+mountains:
+  - {lon: 138.95, lat: 35.85, radius_km: 30.0, height: 1.0}  # Okuchichibu and Okutama
+  - {lon: 138.90, lat: 35.55, radius_km: 20.0, height: 0.9}  # Dōshi
+  - {lon: 139.16, lat: 35.47, radius_km: 14.0, height: 0.9}  # Tanzawa
+  - {lon: 139.00, lat: 35.20, radius_km: 12.0, height: 0.8}  # Hakone
+  - {lon: 138.95, lat: 34.95, radius_km: 16.0, height: 0.7}  # Izu
+  - {lon: 138.88, lat: 36.12, radius_km: 18.0, height: 0.8}  # Western Gunma
+  - {lon: 138.88, lat: 36.48, radius_km: 10.0, height: 0.8}  # Mount Haruna
+  - {lon: 139.18, lat: 36.56, radius_km: 12.0, height: 0.9}  # Mount Akagi
+  - {lon: 139.45, lat: 36.65, radius_km: 20.0, height: 1.0}  # Ashio and Nikkō
+  - {lon: 140.22, lat: 36.52, radius_km: 14.0, height: 0.5}  # Yamizo
+  - {lon: 140.10, lat: 36.225, radius_km: 6.0, height: 0.6}  # Mount Tsukuba
+  - {lon: 140.02, lat: 35.18, radius_km: 14.0, height: 0.4}  # Bōsō hills
+
+# Rail links between the towns, each standing for the line named beside it
+rail:
+  # Tōkaidō main line
+  - [Tokyo, Kawasaki]
+  - [Kawasaki, Yokohama]
+  - [Yokohama, Fujisawa]
+  - [Fujisawa, Odawara]
+  - [Yokohama, Yokosuka]  # Yokosuka line
+  # Chūō and Ōme lines
+  - [Tokyo, Tachikawa]
+  - [Tachikawa, Hachioji]
+  - [Tachikawa, Ome]
+  # Yokohama line
+  - [Hachioji, Machida]
+  - [Machida, Yokohama]
+  # Odakyū Odawara line
+  - [Tokyo, Machida]
+  - [Machida, Atsugi]
+  - [Atsugi, Odawara]
+  - [Yokohama, Atsugi]  # Sōtetsu main line
+  - [Kawasaki, Tachikawa]  # Nambu line
+  # Tōhoku and Takasaki lines
+  - [Tokyo, Saitama]
+  - [Saitama, Kumagaya]
+  - [Kumagaya, Takasaki]
+  - [Takasaki, Maebashi]
+  - [Saitama, Koga]
+  - [Koga, Oyama]
+  - [Oyama, Utsunomiya]
+  # Ryōmo and Mito lines
+  - [Oyama, Ashikaga]
+  - [Ashikaga, Maebashi]
+  - [Oyama, Mito]
+  # Jōban line and Tsukuba Express
+  - [Tokyo, Matsudo]
+  - [Matsudo, Kashiwa]
+  - [Kashiwa, Tsuchiura]
+  - [Tsuchiura, Mito]
+  - [Kashiwa, Tsukuba]
+  # Sōbu and Narita lines
+  - [Tokyo, Funabashi]
+  - [Funabashi, Chiba]
+  - [Chiba, Narita]
+  - [Chiba, Choshi]
+  - [Narita, Choshi]
+  - [Kashiwa, Narita]
+  # Kashima line and the Kashima Rinkai railway
+  - [Narita, Kashima]
+  - [Kashima, Mito]
+  # Uchibō and Sotobō lines, round the Bōsō peninsula
+  - [Chiba, Kisarazu]
+  - [Kisarazu, Tateyama]
+  - [Chiba, Mobara]
+  - [Mobara, Tateyama]
+  # Kawagoe, Tōbu Tōjō, and Hachikō lines
+  - [Saitama, Kawagoe]
+  - [Tokyo, Kawagoe]
+  - [Hachioji, Kawagoe]
+  # Seibu lines and the Chichibu railway
+  - [Tokyo, Tokorozawa]
+  - [Tokorozawa, Kawagoe]
+  - [Tokorozawa, Chichibu]
+  - [Kumagaya, Chichibu]
+  # Tōbu Urban Park, Skytree, and Nikkō lines
+  - [Saitama, Kasukabe]
+  - [Kasukabe, Kashiwa]
+  - [Kashiwa, Funabashi]
+  - [Tokyo, Kasukabe]
+  - [Kasukabe, Ashikaga]
+  - [Kasukabe, Koga]
+  # Musashino line
+  - [Tokorozawa, Saitama]
+  - [Saitama, Matsudo]
+  - [Matsudo, Funabashi]

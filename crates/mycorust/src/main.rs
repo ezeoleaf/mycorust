@@ -12,7 +12,11 @@ mod camera;
 #[cfg(feature = "ui")]
 mod controls;
 #[cfg(feature = "ui")]
+mod map_image;
+#[cfg(feature = "ui")]
 mod trails;
+#[cfg(feature = "ui")]
+mod transit_ui;
 #[cfg(feature = "ui")]
 mod visualization;
 
@@ -54,6 +58,26 @@ struct Args {
     #[arg(long, value_name = "STEPS", default_value_t = 0)]
     warmup: usize,
 
+    /// Grow a transport network between the towns of a map instead of the usual simulation. MAP is a built-in map (tokyo), a map file (see maps/README.md) or a picture of a map
+    #[cfg(feature = "ui")]
+    #[arg(long, value_name = "MAP", conflicts_with_all = ["headless", "config", "load"])]
+    scenario: Option<String>,
+
+    /// Cells along the longer side of a map read from a picture
+    #[cfg(feature = "ui")]
+    #[arg(
+        long,
+        value_name = "CELLS",
+        default_value_t = 200,
+        requires = "scenario"
+    )]
+    map_size: usize,
+
+    /// Write the map of --scenario to a map file, then exit. A picture becomes a file to name the towns in
+    #[cfg(feature = "ui")]
+    #[arg(long, value_name = "FILE", requires = "scenario")]
+    save_map: Option<String>,
+
     /// Save a screenshot after this many frames, then exit
     #[cfg(feature = "ui")]
     #[arg(long, value_name = "FRAMES")]
@@ -73,6 +97,36 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         Some(seed) => StdRng::seed_from_u64(seed),
         None => StdRng::from_entropy(),
     };
+
+    #[cfg(feature = "ui")]
+    if let Some(map) = args.scenario.as_deref() {
+        use mycorust_core::transit::{Phase, TransitRun};
+
+        let scenario = map_image::open_map(map, args.map_size)?;
+        if let Some(path) = args.save_map.as_deref() {
+            std::fs::write(path, scenario.to_yaml())
+                .map_err(|e| format!("Failed to write the map to {}: {}", path, e))?;
+            println!(
+                "Map saved: {} ({} towns, {} cells a side)",
+                path,
+                scenario.towns.len(),
+                scenario.grid_size
+            );
+            return Ok(());
+        }
+        let mut transit = TransitRun::new(scenario, &mut rng);
+        for _ in 0..args.warmup {
+            if transit.phase() == Phase::Settled {
+                break;
+            }
+            transit.step(&mut rng);
+        }
+        let conf = transit_ui::window_conf(&transit.scenario);
+        let window = transit_ui::transit_main(transit, rng, args.screenshot_after);
+        macroquad::Window::from_config(conf, window);
+        return Ok(());
+    }
+
     let mut sim = if let Some(path) = args.load.as_deref() {
         Simulation::load_snapshot(path)
             .map_err(|e| format!("Failed to load snapshot from {}: {}", path, e))?

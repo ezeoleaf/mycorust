@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#15221c" />
+    <title>How mycorust works</title>
+    <meta
+      name="description"
+      content="How the mycorust mycelium simulator works: the engine's rules, the Tokyo railway experiment, running it on your own map, the tools in the repo, and the papers behind them."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./docs.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="home" href="./index.html" title="Back to the garden">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <ellipse cx="32" cy="46" rx="11" ry="12" fill="#f4e4c8" />
+          <path d="M12 30c0-14 9-24 20-24s20 10 20 24c0 4-3 6-8 6H20c-5 0-8-2-8-6z" fill="#e07a5f" />
+          <circle cx="22" cy="22" r="4.2" fill="#f4e4c8" opacity="0.55" />
+          <circle cx="38" cy="18" r="2.4" fill="#f4e4c8" opacity="0.45" />
+          <circle cx="26" cy="44" r="2.2" fill="#3a2a22" />
+          <circle cx="38" cy="44" r="2.2" fill="#3a2a22" />
+        </svg>
+        mycorust
+      </a>
+      <nav aria-label="On this page">
+        <a href="#step">One step</a>
+        <a href="#hypha">A hypha</a>
+        <a href="#network">The network</a>
+        <a href="#world">The world</a>
+        <a href="#tokyo">Tokyo</a>
+        <a href="#maps">Your own map</a>
+        <a href="#tools">Tools</a>
+        <a href="#code">Code</a>
+        <a href="#papers">Papers</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>How mycorust works</h1>
+        <p class="lead">
+          mycorust is a small simulator of a growing fungus, written in Rust. Hyphal tips forage through soil for
+          sugar and nitrogen, branch, join up into a network, and fruit. The same engine runs a desktop window, an
+          HTTP server, the garden on this site, and an experiment in which the mycelium lays out a railway network.
+        </p>
+        <div class="buttons">
+          <a class="button primary" href="./index.html">Watch one grow</a>
+          <a class="button" href="https://github.com/ezeoleaf/mycorust">Source on GitHub</a>
+        </div>
+        <div class="aside">
+          <p>
+            <b>What it is not.</b> The rules are inspired by how fungi grow, and the constants were chosen by hand
+            until the colony looked and behaved plausibly. Nothing is fitted to measurements, so read it as a toy
+            model to play and experiment with, not as a prediction of any real fungus.
+          </p>
+        </div>
+      </section>
+
+      <section id="step">
+        <h2>One step of the engine</h2>
+        <p>
+          A mycelium grows only at its tips, so in the engine a hypha <em>is</em> a moving tip. What it leaves behind
+          is kept as a trail of segments for drawing and, when asked for, as a graph for analysis. The world is a
+          square grid, and each cell holds sugar, nitrogen, moisture, light, and a fading memory of food found there.
+        </p>
+        <p>
+          Time moves in fixed steps. Every step does the same things in the same order
+          (<a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/simulation/mod.rs"><code>Simulation::step</code></a>):
+        </p>
+        <ol class="steps">
+          <li><b>Weather and soil.</b> Temperature, humidity, rain and the season move on. Moisture spreads between cells, rises where it rains, and slowly dries.</li>
+          <li><b>Fading.</b> The memory of where food was found fades a little, as does the signal each tip carries, and trail segments past their age are dropped.</li>
+          <li><b>Growth.</b> Every tip steers, moves, feeds, ages, and may die or branch.</li>
+          <li><b>Networking.</b> Tips that meet fuse, tips that pass close link up, energy and nutrients flow along the links, and tips too weak to go on are pruned.</li>
+          <li><b>The ground.</b> Hostile zones intensify and competitors eat. Sugar and nitrogen diffuse, and bare cells slowly regain a little.</li>
+          <li><b>Reproduction.</b> Spores drift and germinate, a colony that is rich enough fruits, and fruit bodies feed, release spores, and decay.</li>
+          <li><b>Housekeeping.</b> If there are more tips than the limit allows, the weakest and then the oldest go. Dead tips are removed.</li>
+        </ol>
+        <p>
+          All randomness comes from one seeded generator, so the same seed and configuration replay the same run.
+          Every number mentioned below is a default in
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/config.rs"><code>SimulationConfig</code></a>
+          and can be changed in a <code>config.yaml</code>.
+        </p>
+      </section>
+
+      <section id="hypha">
+        <h2>A hypha's rules</h2>
+        <p>
+          A tip has a position, a heading, energy between 0 and 1, an age, a strength, and its own small stores of
+          carbon and nitrogen. Each step it goes through the following
+          (<a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/simulation/growth.rs"><code>growth.rs</code></a>).
+        </p>
+
+        <h3>Steering</h3>
+        <p>
+          The tip reads the slope of the food around it: the gradient of sugar plus half the gradient of nitrogen,
+          taken over its 3 × 3 neighbourhood. A little of the memory field's slope is mixed in (15%), so ground
+          where food was found before keeps some pull. If the slope is strong enough, the tip turns a tenth of the
+          way towards it. On top of that it wanders by a small random angle every step, more so when there is
+          nothing to follow, swerves when another tip is within 2 cells of where it is heading, and is pushed away
+          from toxic and competitor zones.
+        </p>
+
+        <h3>Moving</h3>
+        <p>
+          A step forward is half a cell at best, and less for a tip that is crowded by its neighbours, weak, too
+          dry or too wet (moisture between 0.3 and 0.8 is comfortable), in bright light (up to 40% slower), in bad
+          weather, or carrying carbon and nitrogen far from the 10:1 ratio it grows best on. At an obstacle it
+          tries the eight headings around it and takes the first that is clear; at the edge of the grid it turns
+          back.
+        </p>
+
+        <h3>Feeding, and dying</h3>
+        <p>
+          The tip absorbs a little sugar and nitrogen from its cell, which becomes energy, takes the food out of
+          the soil, marks the cell in the memory field, and makes the tip a little stronger. Metabolism costs a
+          small share of its energy every step (0.15%), and a tip whose energy runs out dies. After 500 steps a
+          tip is old, and has a small chance of dying each step that rises if no flow reaches it, if it is far
+          from the rest of the network, or if the temperature is extreme.
+        </p>
+
+        <h3>Branching</h3>
+        <p>
+          Each step a tip has a 0.8% chance to branch, scaled by its age, the weather and the moisture. The new tip
+          heads off at about 70° to one side and takes half of the parent's energy, carbon and nitrogen. Branching
+          stops while 1500 tips are alive.
+        </p>
+
+        <h3>Species</h3>
+        <p>
+          A configuration can name several species, each with its own multipliers for growth, branching,
+          metabolism, uptake and how strongly it steers towards food. Hyphae only fuse and link with their own
+          kind, so species compete for the same soil.
+        </p>
+      </section>
+
+      <section id="network">
+        <h2>The network</h2>
+        <p>
+          Tips do not grow alone
+          (<a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/simulation/network.rs"><code>network.rs</code></a>):
+        </p>
+        <ul>
+          <li><b>Fusion.</b> Two tips of one species that come within a cell of each other merge into one, which keeps the greater strength and part of the other's energy.</li>
+          <li><b>Anastomosis.</b> Two tips within 2 cells form a link. Links are what the engine calls connections, and they start out weak.</li>
+          <li><b>Flow.</b> Along every link, energy, carbon and nitrogen move from the richer tip to the poorer one, a small share of the difference per step. A link that carries flow grows stronger, and one that carries none weakens, so the paths in use become the good ones.</li>
+          <li><b>Signals.</b> A tip that lands on rich food raises a signal. It spreads through the links and bends the tips that receive it towards the find.</li>
+          <li><b>Parents.</b> A branch and the tip it came from share a little energy while they are within 6 cells of each other, the richer giving to the poorer.</li>
+        </ul>
+
+        <h3>The recorded graph</h3>
+        <p>
+          With <code>record_graph</code> on, the engine writes down the body of the mycelium as it grows: a node
+          every 2 cells a tip travels and at every branch, fusion and link, with edges between them
+          (<a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/graph.rs"><code>graph.rs</code></a>).
+          The graph answers questions the moving tips cannot: how long the network is, how many loops it has, and
+          the shortest way through it from one place to another. The transit scenarios below are built on it.
+        </p>
+
+        <h3>Measures</h3>
+        <p>
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/metrics.rs"><code>analyze()</code></a>
+          reads the state of a colony: how many tips are alive, how they are linked, how fragmented the colony is
+          (the share of tips outside its largest connected part), its loops, and what is left in the soil. Its
+          resilience score is a weighted sum the experiments use to compare runs: 45% connectedness, 35% mean
+          energy, 20% loops.
+        </p>
+      </section>
+
+      <section id="world">
+        <h2>The world</h2>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Part</th><th>What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Sugar and nitrogen</td><td>Two fields, laid out as a handful of rich patches over thin soil. They diffuse where the colony is, are eaten by tips, and regrow slowly where they have run low.</td></tr>
+              <tr><td>Moisture</td><td>Spreads between cells, rises with rain, dries out over time. Tips grow and feed best in the middle of its range.</td></tr>
+              <tr><td>Light</td><td>Shaded and sunlit patches, fixed for a run. Hyphae grow more slowly in the light.</td></tr>
+              <tr><td>Obstacles</td><td>Cells nothing grows through.</td></tr>
+              <tr><td>Zones</td><td>Toxic ground that drains a tip's energy, competitors that eat the nutrients, and deadwood that starts out rich.</td></tr>
+              <tr><td>Weather and seasons</td><td>Temperature follows the season with a day and night swing on top, humidity follows the season, and rain comes in showers that are likeliest in spring. Together they speed growth up or slow it down. A year is 240 steps by default; the garden on this site stretches it so that a season can be watched.</td></tr>
+              <tr><td>Fruit bodies and spores</td><td>A colony with enough tips and energy fruits near the middle of where its energy is, if the soil there is rich enough, and at most once every 600 steps. The fruit body draws energy from the tips around it, releases spores in bursts, and returns a quarter of its energy to the soil when it dies. Spores drift, and germinate where there is enough food.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The code for all of this is in
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/simulation/environment.rs"><code>environment.rs</code></a>,
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/weather.rs"><code>weather.rs</code></a>
+          and
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/mycorust-core/src/simulation/reproduction.rs"><code>reproduction.rs</code></a>.
+        </p>
+      </section>
+
+      <section id="tokyo">
+        <h2>The Tokyo experiment</h2>
+        <p>
+          In 2010 Tero and colleagues put oat flakes on a wet plate, laid out like the towns around Tokyo, and let
+          the slime mould <i>Physarum polycephalum</i> loose from the flake that stood for Tokyo. It first spread
+          over the whole plate, then drew back into a network of tubes joining the flakes, and that network was
+          comparable to the region's railways in cost, efficiency and tolerance of faults
+          (<a href="#tero2010">Tero et al., 2010</a>). The paper also gives a small mathematical model that does
+          the same.
+        </p>
+        <p>
+          A slime mould is not a fungus. This repo plays the experiment with its mycelium standing in for the
+          mould, and with the paper's model doing the drawing back:
+        </p>
+        <pre><code>cargo run --release -p mycorust -- --scenario tokyo</code></pre>
+
+        <figure class="wide pair">
+          <div>
+            <img src="./img/tokyo-exploring.jpg" alt="The Kanto plain with thin pale mycelium trails spreading out from Tokyo over the land, and the towns it has reached marked in white" width="1180" height="800" loading="lazy" />
+            <figcaption>Exploring: hyphae forage outwards from Tokyo. They keep off the sea and are slow in the mountains.</figcaption>
+          </div>
+          <div>
+            <img src="./img/tokyo-settled.jpg" alt="The same map with a network of yellow tubes joining all 36 towns, thicker on the trunk routes, and a table comparing it with the railways and the shortest tree" width="1180" height="800" loading="lazy" />
+            <figcaption>Settled: what was explored, thinned down to the tubes that carry flow between the towns.</figcaption>
+          </div>
+        </figure>
+
+        <h3>Phase one: exploring</h3>
+        <p>
+          This is the ordinary engine on a quiet map, with weather, zones, fruiting and ageing switched off. Twelve
+          tips start on the home town. Water is laid out as obstacles and the height of the ground as light, so
+          hyphae cannot cross the sea, and slow down as they climb, to 40% of their speed on the highest ground. The soil holds just enough
+          sugar to keep a foraging tip alive, and every town is a patch of food that is topped up each step. A town
+          is found when a tip comes within 2 cells of it. Exploring ends when every town has been found and enough
+          time has passed for them to be reached from more than one side (7.5 steps for each cell of the map's
+          width).
+        </p>
+
+        <h3>Phase two: thinning</h3>
+        <p>
+          Everything the mycelium explored becomes a mesh of tubes, taken from the recorded graph. Each tube has a
+          length <var>L</var>, made up to three times longer in effect where it crosses high ground, and a
+          conductance <var>D</var> that says how thick it is. All tubes start equal. Then, round after round:
+        </p>
+        <ol>
+          <li>Two towns are picked at random. A flow <var>I</var><sub>0</sub> is pushed in at one and taken out at the other.</li>
+          <li>The pressure at every junction is solved so that what flows into it flows out again. The flow through a tube between junctions <var>i</var> and <var>j</var> is then</li>
+        </ol>
+        <p class="formula"><var>Q</var> = <var>D</var> · (<var>p<sub>i</sub></var> − <var>p<sub>j</sub></var>) / <var>L</var></p>
+        <ol start="3">
+          <li>Every tube adapts to the flow it carried: it thickens if it carried much, and withers if it carried little.</li>
+        </ol>
+        <p class="formula">d<var>D</var>/d<var>t</var> = <var>f</var>(|<var>Q</var>|) − <var>D</var>, &nbsp; <var>f</var>(<var>Q</var>) = <var>Q</var><sup>γ</sup> / (1 + <var>Q</var><sup>γ</sup>)</p>
+        <p>
+          This is the form of the paper's rule. The engine runs it with γ = 1.8 and <var>I</var><sub>0</sub> = 2, and
+          moves each tube a twentieth of the way per round. Every tenth round,
+          tubes a thousand times thinner than the thickest are removed, along with any dead ends that leaves, but
+          never a tube that is the only way to a town. The network has settled once nothing has been removed for
+          400 rounds. The flow <var>I</var><sub>0</sub> is the knob to turn (<kbd>Up</kbd> and <kbd>Down</kbd> in
+          the window): little flow leaves hardly more than a tree, more flow keeps spare routes open and costs more
+          tube.
+        </p>
+
+        <h3>How the result is judged</h3>
+        <p>
+          With the paper's three measures, each set against the shortest tree that joins the towns (the minimum
+          spanning tree), which is the cheapest network there could be:
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Measure</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Cost</td><td>Total length of the network.</td></tr>
+              <tr><td>Efficiency</td><td>Mean distance over the network between two towns: the lower, the better.</td></tr>
+              <tr><td>Fault tolerance</td><td>The chance that one broken link leaves every town connected, a link being as likely to break as it is long. A tree scores 0, as any break cuts something off.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>One run of the Tokyo map (seed 1, default flow) settles like this:</p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Network</th>
+                <th class="number">Length</th>
+                <th class="number">Cost × tree</th>
+                <th class="number">Mean trip</th>
+                <th class="number">Trip × tree</th>
+                <th class="number">Fault tolerance</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="swatch" style="background: #ffd138"></span>Mycelium</td><td class="number">1055 km</td><td class="number">1.45</td><td class="number">113 km</td><td class="number">0.88</td><td class="number">0.82</td></tr>
+              <tr><td><span class="swatch" style="background: #73ccff"></span>Railways (simplified)</td><td class="number">1626 km</td><td class="number">2.23</td><td class="number">89 km</td><td class="number">0.69</td><td class="number">0.94</td></tr>
+              <tr><td><span class="swatch" style="background: #ff80bf"></span>Shortest tree</td><td class="number">729 km</td><td class="number">1.00</td><td class="number">128 km</td><td class="number">1.00</td><td class="number">0.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Other seeds give other networks. With the default flow, seeds 1 to 8 settled at 1.3 to 1.6 times the
+          length of the shortest tree with a fault tolerance of 0.6 to 0.9: cheaper than the railways, with longer
+          trips and fewer spare routes.
+        </p>
+        <div class="aside">
+          <p>
+            <b>What is approximate.</b> The map is drawn by hand: the coast is a few dozen straight lines, the
+            mountains are round hills, the towns are a list of 36 cities rather than the paper's food sources, and
+            the railways are today's lines simplified to 58 straight links. Flow is pushed between towns picked
+            evenly, so Tokyo counts no more than Chichibu.
+          </p>
+          <p>Treat the numbers as a sketch of the paper's comparison, not a reproduction of it.</p>
+        </div>
+      </section>
+
+      <section id="maps">
+        <h2>Your own map</h2>
+        <p>
+          The Tokyo map is a file like any other, and the same run works on a map of your own. The quickest way to
+          make one is to paint it. A map can also be a screenshot of a real one with red dots painted on the towns.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>In the picture</th><th>On the map</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="swatch" style="background: #3c78c8"></span>Blue, and anything transparent</td><td>Water. Nothing grows across it.</td></tr>
+              <tr><td><span class="swatch" style="background: #e61e1e"></span>A red dot</td><td>A town. The largest dot is where the mycelium starts.</td></tr>
+              <tr><td><span class="swatch" style="background: #6aa84f"></span>Green, white and other light colours</td><td>Level ground.</td></tr>
+              <tr><td><span class="swatch" style="background: #5f4632"></span>Anything else</td><td>High ground: the darker, the higher, and the slower the mycelium is on it.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre><code>cargo run --release -p mycorust -- --scenario maps/island.png</code></pre>
+
+        <figure class="wide pair">
+          <div>
+            <img src="./img/island.png" alt="A painted map: a green island in a blue sea with a lake, a bay, two brown mountain ranges and thirteen red dots" width="800" height="600" loading="lazy" />
+            <figcaption>The picture, <code>maps/island.png</code>: sea, a lake, two ranges with a pass between them, and thirteen towns.</figcaption>
+          </div>
+          <div>
+            <img src="./img/island-settled.jpg" alt="The island in the simulator, with a ring of yellow tubes around the coast joining the towns and one line across the island through the pass between the mountains" width="1180" height="800" loading="lazy" />
+            <figcaption>The settled network (seed 2): a ring round the island and a line through the pass, 1.29 times the length of the shortest tree, with no single link whose loss would cut a town off.</figcaption>
+          </div>
+        </figure>
+
+        <p>
+          A picture has no names in it, so its towns are numbered from the top down, and there are no railways to
+          compare with. To name the towns, add railways or set the scale, turn the picture into a map file and edit
+          that:
+        </p>
+        <pre><code>cargo run --release -p mycorust -- --scenario my-map.png --save-map my-map.yaml</code></pre>
+        <p>A map file is YAML. Terrain is written cell by cell, one character each:</p>
+        <pre><code>name: island
+title: A painted island
+km_per_cell: 1.0
+home: Port Hypha
+
+towns:
+  - {name: Port Hypha, x: 105.0, y: 137.5}   <span class="note"># in cells from the top left corner</span>
+  - {name: Northcape, x: 100.0, y: 55.0}
+
+rail:                                        <span class="note"># optional: links to compare the mycelium with</span>
+  - [Port Hypha, Northcape]
+
+terrain: |                                   <span class="note"># ~ water   . level ground   1-9 and ^ higher ground</span>
+  ~~~~~~~~~~~~
+  ~~....12..~~
+  ~...149^3..~</code></pre>
+        <p>
+          For a real place a map can instead be drawn in degrees, with a coastline, lakes and round hills given by
+          latitude and longitude. That is how
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/maps/tokyo.yaml"><code>maps/tokyo.yaml</code></a>
+          is written. The format, the colours, and what to expect from a picture that was not painted for this
+          (dark labels read as hills, red roads as towns) are described in
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/maps/README.md"><code>maps/README.md</code></a>.
+        </p>
+      </section>
+
+      <section id="tools">
+        <h2>The tools</h2>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Tool</th><th>How to run it</th><th>What it is for</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>The window</td>
+                <td><code>cargo run --release -p mycorust</code></td>
+                <td>Watch and poke a colony: feed it, pause, change speed, move the camera, switch between heatmaps of the fields, save screenshots (<kbd>P</kbd>) and snapshots (<kbd>F5</kbd>).</td>
+              </tr>
+              <tr>
+                <td>Transit scenarios</td>
+                <td><code>… -- --scenario &lt;map&gt;</code></td>
+                <td>The Tokyo experiment, on <code>tokyo</code>, a map file or a picture. <code>--save-map</code> writes the map down as a file.</td>
+              </tr>
+              <tr>
+                <td>The HTTP server</td>
+                <td><code>cargo run -p mycorust --no-default-features -- --headless</code></td>
+                <td>The engine behind an API for your own front end: <code>/state</code>, <code>/stats</code>, <code>/step</code>, <code>/pause</code>, <code>/reset</code>, <code>/config</code>, <code>/graph</code>, <code>/snapshot</code>.</td>
+              </tr>
+              <tr>
+                <td>The garden</td>
+                <td><a href="./index.html">this site</a>, or <code>make web</code></td>
+                <td>The engine compiled to WebAssembly, drawn by a page of plain JavaScript.</td>
+              </tr>
+              <tr>
+                <td>Replays</td>
+                <td><code>--seed 42</code>, <code>--load &lt;file&gt;</code>, <code>--warmup 2000</code></td>
+                <td>Grow the same colony again from its seed, continue from a snapshot, or skip ahead before the window opens.</td>
+              </tr>
+              <tr>
+                <td>The library</td>
+                <td><code>mycorust-core</code></td>
+                <td>The engine with no window attached, for experiments of your own (below).</td>
+              </tr>
+              <tr>
+                <td>The bench</td>
+                <td><code>make bench</code></td>
+                <td>Times the engine on eight fixed seeds and prints where each run ended, which also shows whether a change altered behaviour.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>The engine as a library</h3>
+        <pre><code>use mycorust_core::{analyze, Simulation, SimulationConfig};
+use mycorust_core::transit::{Scenario, TransitRun};
+use rand::{rngs::StdRng, SeedableRng};
+
+let mut rng = StdRng::seed_from_u64(42);
+
+<span class="note">// A colony, grown for 2000 steps and measured</span>
+let mut sim = Simulation::with_config(&amp;mut rng, SimulationConfig::default());
+sim.step_n(&amp;mut rng, 2000);
+let colony = analyze(&amp;sim);
+println!("{} tips, resilience {:.2}", colony.hyphae_alive, colony.resilience_score());
+
+<span class="note">// A transit run on a map, from the first tips to the settled network</span>
+let mut run = TransitRun::new(Scenario::from_file("maps/island.yaml")?, &amp;mut rng);
+run.finish(&amp;mut rng);
+let measures = run.network.as_ref().map(|network| network.measures());</code></pre>
+
+        <h3>Ten small experiments</h3>
+        <p>
+          Each is a program of a page or so in
+          <a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a> that sets up a
+          world, runs the engine and prints what happened. They are prototypes: starting points for a question
+          rather than answers to it.
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/IDEAS.md"><code>IDEAS.md</code></a> has the
+          thinking behind each.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Run with <code>cargo run -p …</code></th><th>What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>mycorust-climate</code></td><td>Grows a colony, puts it through a drought, and reports how it fragments and recovers.</td></tr>
+              <tr><td><code>mycorust-routing</code></td><td>Compares the shortest way through the grown network between two food patches with the straight line.</td></tr>
+              <tr><td><code>mycorust-infrastructure</code></td><td>Towns and a river as a road-planning toy, or, given a map, a transit run printed as a table.</td></tr>
+              <tr><td><code>mycorust-benchmark</code></td><td>A maze with food in two corners, then a heat shock: does the network join them, and does it survive?</td></tr>
+              <tr><td><code>mycorust-evolution</code></td><td>A small genetic search over branching, wandering, linking and memory.</td></tr>
+              <tr><td><code>mycorust-ethics</code></td><td>Sets a greedy configuration beside a frugal one and compares what is left of the colony and the soil.</td></tr>
+              <tr><td><code>mycorust-materials</code></td><td>Reads a grown mat as a material: how much of the space it fills, and how porous it is.</td></tr>
+              <tr><td><code>mycorust-compression</code></td><td>Grows over a letter drawn in sugar and counts how small a network covers it.</td></tr>
+              <tr><td><code>mycorust-generative</code></td><td>Writes the trails and links out as an SVG drawing.</td></tr>
+              <tr><td><code>mycorust-sound</code></td><td>Turns a run into tones and writes a WAV file.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="code">
+        <h2>Where things are in the code</h2>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Path</th><th>What is there</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust-core"><code>crates/mycorust-core</code></a></td><td>The engine. No window, no network, nothing but the simulation.</td></tr>
+              <tr><td>&nbsp;&nbsp;<code>src/simulation/</code></td><td>The step, split by concern: <code>growth.rs</code> (tips), <code>network.rs</code> (fusion, links, flow), <code>environment.rs</code> (soil, zones), <code>reproduction.rs</code> (fruit, spores), <code>snapshot.rs</code> (save and load).</td></tr>
+              <tr><td>&nbsp;&nbsp;<code>src/graph.rs</code>, <code>metrics.rs</code></td><td>The recorded network, and the measures of a colony.</td></tr>
+              <tr><td>&nbsp;&nbsp;<code>src/transit/</code></td><td>Transit scenarios: <code>map.rs</code> reads and writes map files, <code>mod.rs</code> runs the two phases, <code>network.rs</code> is the tube model and its measures.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust"><code>crates/mycorust</code></a></td><td>The app: the window (<code>visualization.rs</code>, <code>controls.rs</code>, <code>trails.rs</code>), the transit window (<code>transit_ui.rs</code>), pictures read as maps (<code>map_image.rs</code>), and the HTTP server (<code>api.rs</code>).</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust-wasm"><code>crates/mycorust-wasm</code></a></td><td>The engine behind a handful of plain C functions, for the browser.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/web"><code>web/</code></a></td><td>This site: the garden (<code>index.html</code>, <code>sim.js</code>) and this page.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/maps"><code>maps/</code></a></td><td>Map files and pictures, and a description of the format.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a></td><td>The ten experiments.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="papers">
+        <h2>Papers</h2>
+        <p>
+          The work this project leans on. The engine is inspired by these and has not been checked against any of
+          them. The one place where a published model is followed closely is the thinning phase of the transit
+          scenarios, which uses the tube rule of Tero et al.
+        </p>
+
+        <h3>The experiment replayed here</h3>
+        <ul class="papers">
+          <li id="tero2010">
+            Tero, A., Takagi, S., Saigusa, T., Ito, K., Bebber, D. P., Fricker, M. D., Yumiki, K., Kobayashi, R. &amp; Nakagaki, T. (2010).
+            Rules for biologically inspired adaptive network design. <i>Science</i> 327(5964), 439–442.
+            <a href="https://doi.org/10.1126/science.1177894">doi:10.1126/science.1177894</a>
+            <span class="use">The Tokyo experiment, the tube model used in the thinning phase, and the three measures.</span>
+          </li>
+          <li>
+            Tero, A., Kobayashi, R. &amp; Nakagaki, T. (2007).
+            A mathematical model for adaptive transport network in path finding by true slime mold. <i>Journal of Theoretical Biology</i> 244(4), 553–564.
+            <a href="https://doi.org/10.1016/j.jtbi.2006.07.015">doi:10.1016/j.jtbi.2006.07.015</a>
+            <span class="use">Where the tube model comes from: tubes that carry flow thicken, the others wither.</span>
+          </li>
+          <li>
+            Nakagaki, T., Yamada, H. &amp; Tóth, Á. (2000).
+            Maze-solving by an amoeboid organism. <i>Nature</i> 407(6803), 470.
+            <a href="https://doi.org/10.1038/35035159">doi:10.1038/35035159</a>
+            <span class="use">A slime mould finds the shortest way through a maze. The maze in <code>mycorust-benchmark</code> nods to it.</span>
+          </li>
+          <li>
+            Adamatzky, A. &amp; Jones, J. (2010).
+            Road planning with slime mould: if <i>Physarum</i> built motorways it would route M6/M74 through Newcastle. <i>International Journal of Bifurcation and Chaos</i> 20(10), 3065–3084.
+            <a href="https://doi.org/10.1142/S0218127410027568">doi:10.1142/S0218127410027568</a>
+            <span class="use">The same kind of experiment on another map, as the map files here allow.</span>
+          </li>
+        </ul>
+
+        <h3>Fungal networks</h3>
+        <ul class="papers">
+          <li>
+            Bebber, D. P., Hynes, J., Darrah, P. R., Boddy, L. &amp; Fricker, M. D. (2007).
+            Biological solutions to transport network design. <i>Proceedings of the Royal Society B</i> 274(1623), 2307–2315.
+            <a href="https://doi.org/10.1098/rspb.2007.0459">doi:10.1098/rspb.2007.0459</a>
+            <span class="use">Real fungal networks measured as transport networks, on the trade-off between cost, efficiency and robustness that the measures here describe.</span>
+          </li>
+          <li>
+            Fricker, M. D., Heaton, L. L. M., Jones, N. S. &amp; Boddy, L. (2017).
+            The mycelium as a network. <i>Microbiology Spectrum</i> 5(3).
+            <a href="https://doi.org/10.1128/microbiolspec.FUNK-0033-2017">doi:10.1128/microbiolspec.FUNK-0033-2017</a>
+            <span class="use">A review of how mycelia are built and behave as networks. The best place to start.</span>
+          </li>
+          <li>
+            Heaton, L. L. M., López, E., Maini, P. K., Fricker, M. D. &amp; Jones, N. S. (2010).
+            Growth-induced mass flows in fungal networks. <i>Proceedings of the Royal Society B</i> 277(1698), 3265–3274.
+            <a href="https://doi.org/10.1098/rspb.2010.0735">doi:10.1098/rspb.2010.0735</a>
+            <span class="use">How fluid moves through a growing fungal network. The engine's flow is far simpler: energy moves from a richer tip to a poorer one.</span>
+          </li>
+          <li>
+            Boddy, L. (1999).
+            Saprotrophic cord-forming fungi: meeting the challenge of heterogeneous environments. <i>Mycologia</i> 91(1), 13–32.
+            <a href="https://doi.org/10.1080/00275514.1999.12060990">doi:10.1080/00275514.1999.12060990</a>
+            <span class="use">Foraging in patchy ground, which the nutrient patches and the memory of food imitate.</span>
+          </li>
+          <li>
+            Glass, N. L., Rasmussen, C., Roca, M. G. &amp; Read, N. D. (2004).
+            Hyphal homing, fusion and mycelial interconnectedness. <i>Trends in Microbiology</i> 12(3), 135–141.
+            <a href="https://doi.org/10.1016/j.tim.2004.01.007">doi:10.1016/j.tim.2004.01.007</a>
+            <span class="use">How hyphae find each other and fuse. In the engine, tips that come close enough simply do.</span>
+          </li>
+          <li>
+            Simard, S. W., Perry, D. A., Jones, M. D., Myrold, D. D., Durall, D. M. &amp; Molina, R. (1997).
+            Net transfer of carbon between ectomycorrhizal tree species in the field. <i>Nature</i> 388(6642), 579–582.
+            <a href="https://doi.org/10.1038/41557">doi:10.1038/41557</a>
+            <span class="use">Carbon moving between trees through fungi: background for sharing along links. There are no trees in the engine.</span>
+          </li>
+        </ul>
+
+        <h3>Simulating growth</h3>
+        <ul class="papers">
+          <li>
+            Meškauskas, A., Fricker, M. D. &amp; Moore, D. (2004).
+            Simulating colonial growth of fungi with the Neighbour-Sensing model of hyphal growth. <i>Mycological Research</i> 108(11), 1241–1256.
+            <a href="https://doi.org/10.1017/S0953756204001261">doi:10.1017/S0953756204001261</a>
+            <span class="use">A colony simulated tip by tip, each tip sensing its neighbours, as the tips here do when they slow down and swerve in a crowd.</span>
+          </li>
+          <li>
+            Boswell, G. P., Jacobs, H., Davidson, F. A., Gadd, G. M. &amp; Ritz, K. (2003).
+            Growth and function of fungal mycelia in heterogeneous environments. <i>Bulletin of Mathematical Biology</i> 65(3), 447–477.
+            <a href="https://doi.org/10.1016/S0092-8240(03)00003-X">doi:10.1016/S0092-8240(03)00003-X</a>
+            <span class="use">A mathematical model of a mycelium growing and moving nutrients through patchy ground, calibrated against experiment, which this engine is not.</span>
+          </li>
+          <li>
+            Jones, J. (2010).
+            Characteristics of pattern formation and evolution in approximations of <i>Physarum</i> transport networks. <i>Artificial Life</i> 16(2), 127–153.
+            <a href="https://doi.org/10.1162/artl.2010.16.2.16202">doi:10.1162/artl.2010.16.2.16202</a>
+            <span class="use">Networks that emerge from many simple agents following a field they all write to: the same family of model as this one.</span>
+          </li>
+          <li>
+            Adamatzky, A. (2010).
+            <i>Physarum Machines: Computers from Slime Mould</i>. World Scientific.
+            <a href="https://doi.org/10.1142/7968">doi:10.1142/7968</a>
+            <span class="use">A book on computing with slime mould, for the ideas in <code>ideas/</code> that treat growth as computation.</span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      mycorust is open source: <a href="https://github.com/ezeoleaf/mycorust">github.com/ezeoleaf/mycorust</a>.
+      The screenshots on this page were made with the commands shown.
+    </footer>
+  </body>
+</html>

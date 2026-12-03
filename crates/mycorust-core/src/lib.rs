@@ -12,6 +12,7 @@ pub mod metrics;
 pub mod nutrients;
 pub mod simulation;
 pub mod spore;
+pub mod transit;
 pub mod types;
 pub mod weather;
 

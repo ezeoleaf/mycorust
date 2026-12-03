@@ -24,7 +24,7 @@ impl GridTexture {
     }
 
     /// Recolour every cell from `color(x, y)` and upload the result.
-    fn paint(&mut self, mut color: impl FnMut(usize, usize) -> Color) {
+    pub fn paint(&mut self, mut color: impl FnMut(usize, usize) -> Color) {
         let size = self.image.width as usize;
         for (i, texel) in self.image.get_image_data_mut().iter_mut().enumerate() {
             *texel = color(i % size, i / size).into();
@@ -32,7 +32,7 @@ impl GridTexture {
         self.texture.update(&self.image);
     }
 
-    fn draw(&self, x: f32, y: f32, size: f32) {
+    pub fn draw(&self, x: f32, y: f32, size: f32) {
         draw_texture_ex(
             &self.texture,
             x,

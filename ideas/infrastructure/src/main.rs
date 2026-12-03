@@ -1,5 +1,9 @@
 //! Bottom-up infrastructure: nutrients as demand, obstacles as terrain.
+//!
+//! With a map (`tokyo`, or a map file such as `maps/island.yaml`), runs that
+//! map's transit scenario instead: `mycorust-infrastructure <map> [seed] [flow]`.
 
+use mycorust_core::transit::{Measures, Phase, Scenario, TransitRun};
 use mycorust_core::{analyze, Simulation, SimulationConfig};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -19,7 +23,83 @@ fn experiment_config() -> SimulationConfig {
     }
 }
 
+/// Let the mycelium find the towns of a map, thin what it explored with
+/// `flow` between the towns, and set the result beside the map's railways and
+/// its shortest tree.
+fn transit(scenario: Scenario, seed: u64, flow: Option<f32>) {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let km = scenario.km_per_cell;
+    let towns = scenario.towns.len();
+    let tree = scenario.spanning_tree().measures();
+    // A map need not come with railways to compare with
+    let rail = (!scenario.rail.is_empty()).then(|| scenario.rail_network().measures());
+
+    println!("MycoRust infrastructure: {}", scenario.title);
+    let mut run = TransitRun::new(scenario, &mut rng);
+    if let Some(flow) = flow {
+        run.adaptation.flow = flow;
+    }
+    println!("Seed {}, flow {}", seed, run.adaptation.flow);
+
+    while run.phase() == Phase::Exploring {
+        run.step(&mut rng);
+    }
+    println!(
+        "Explored for {} steps: {} of {} towns found",
+        run.sim.state.frame_index,
+        run.towns_found(),
+        towns
+    );
+    run.finish(&mut rng);
+    let Some(network) = &run.network else {
+        return;
+    };
+    println!(
+        "Thinned for {} rounds: {} tubes join {} towns",
+        network.iterations,
+        network.tubes.len(),
+        network.towns_connected()
+    );
+
+    println!();
+    println!(
+        "{:14} {:>9}  {:>5}  {:>9}  {:>7}  {:>15}",
+        "", "length", "cost", "mean trip", "vs tree", "fault tolerance"
+    );
+    let row = |label: &str, m: Measures| {
+        println!(
+            "{:14} {:6.0} km  {:5.2}  {:6.0} km  {:7.2}  {:15.2}",
+            label,
+            m.length * km,
+            m.length / tree.length,
+            m.mean_distance * km,
+            m.mean_distance / tree.mean_distance,
+            m.fault_tolerance
+        );
+    };
+    row("Mycelium", network.measures());
+    if let Some(rail) = rail {
+        row("Railways", rail);
+    }
+    row("Shortest tree", tree);
+    println!();
+    println!("cost and vs tree are multiples of the shortest tree's length and mean trip;");
+    println!("fault tolerance is the chance that one broken link leaves every town connected.");
+}
+
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if let Some(name) = args.next() {
+        let scenario = Scenario::open(&name).unwrap_or_else(|e| {
+            eprintln!("{}", e);
+            std::process::exit(2);
+        });
+        let seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(21);
+        let flow = args.next().and_then(|s| s.parse().ok());
+        transit(scenario, seed, flow);
+        return;
+    }
+
     let mut rng = StdRng::seed_from_u64(21);
     let mut sim = Simulation::with_config(&mut rng, experiment_config());
     let n = sim.config.grid_size;

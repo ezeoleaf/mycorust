@@ -447,6 +447,13 @@ impl Simulation {
                 h.y = h.y.clamp(min_b, max_b);
             }
 
+            // Turning away from an obstacle or the edge can still end inside an
+            // obstacle: wait a step rather than walk in
+            if in_bounds(h.x, h.y, grid_size) && obstacles[(h.x as usize, h.y as usize)] {
+                h.x = h.prev_x;
+                h.y = h.prev_y;
+            }
+
             let xi = h.x as usize;
             let yi = h.y as usize;
             let on_grid = in_bounds(h.x, h.y, grid_size);
@@ -666,8 +673,15 @@ impl Simulation {
                     // Offset in the direction of the branch angle
                     let branch_angle = h.angle + rng.gen_range(-1.2..1.2);
                     let offset_distance = 1.5; // More than fusion_distance of 1.0
-                    let offset_x = (h.x + branch_angle.cos() * offset_distance).clamp(min_b, max_b);
-                    let offset_y = (h.y + branch_angle.sin() * offset_distance).clamp(min_b, max_b);
+                    let mut offset_x =
+                        (h.x + branch_angle.cos() * offset_distance).clamp(min_b, max_b);
+                    let mut offset_y =
+                        (h.y + branch_angle.sin() * offset_distance).clamp(min_b, max_b);
+                    // A branch cannot start inside an obstacle: it leaves from the parent instead
+                    if obstacles.get(offset_x as usize, offset_y as usize) == Some(&true) {
+                        offset_x = h.x;
+                        offset_y = h.y;
+                    }
 
                     if config.record_segments {
                         segments.push_back(Segment {

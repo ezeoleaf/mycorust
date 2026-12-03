@@ -17,6 +17,7 @@ impl Simulation {
             hyphae,
             connections,
             connection_set,
+            obstacles,
             spatial,
             graph,
             frame_index,
@@ -54,9 +55,12 @@ impl Simulation {
                             continue;
                         }
 
-                        // Merge positions (average)
-                        h1.x = (h1.x + h2.x) * 0.5;
-                        h1.y = (h1.y + h2.y) * 0.5;
+                        // Merge positions (average), unless an obstacle lies between the two
+                        let (mid_x, mid_y) = ((h1.x + h2.x) * 0.5, (h1.y + h2.y) * 0.5);
+                        if obstacles.get(mid_x as usize, mid_y as usize) != Some(&true) {
+                            h1.x = mid_x;
+                            h1.y = mid_y;
+                        }
 
                         // Merge strength (take maximum)
                         h1.strength = h1.strength.max(h2.strength);

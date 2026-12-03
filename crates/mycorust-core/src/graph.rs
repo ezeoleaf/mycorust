@@ -211,6 +211,36 @@ pub(crate) fn dijkstra(
     None
 }
 
+/// Cost of the cheapest route from `start` to every node; unreachable nodes are infinite.
+pub(crate) fn distances(adj: &[Vec<(usize, f32)>], start: usize) -> Vec<f32> {
+    let mut dist = vec![f32::INFINITY; adj.len()];
+    if start >= adj.len() {
+        return dist;
+    }
+    let mut heap = BinaryHeap::new();
+    dist[start] = 0.0;
+    heap.push(Visit {
+        cost: 0.0,
+        node: start,
+    });
+    while let Some(Visit { cost, node }) = heap.pop() {
+        if cost > dist[node] {
+            continue;
+        }
+        for &(next, weight) in &adj[node] {
+            let next_cost = cost + weight;
+            if next_cost < dist[next] {
+                dist[next] = next_cost;
+                heap.push(Visit {
+                    cost: next_cost,
+                    node: next,
+                });
+            }
+        }
+    }
+    dist
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,5 +287,12 @@ mod tests {
         assert!(path == vec![0, 1, 2, 4] || path == vec![0, 3, 2, 4]);
         assert_eq!(g.shortest_path(0, 0).unwrap().0, 0.0);
         assert!(g.shortest_path(0, 5).is_none());
+    }
+
+    #[test]
+    fn distances_reach_every_connected_node() {
+        let dist = distances(&square_with_tail().adjacency(), 0);
+        assert_eq!(&dist[..5], &[0.0, 1.0, 2.0, 1.0, 4.0]);
+        assert!(dist[5].is_infinite());
     }
 }

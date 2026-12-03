@@ -111,7 +111,7 @@ A snapshot does not include the random number generator, so a resumed run only r
 | 3 | Living compression | `mycorust-compression` | prototype | Nutrient glyph → graph size vs occupied cells |
 | 4 | Generative tools | `mycorust-generative` | prototype | Writes `mycelium-art.svg` from trails and fusions |
 | 5 | Intelligence benchmark | `mycorust-benchmark` | prototype | Maze connect + memory + shock adaptation score, seeded, with ms/step |
-| 6 | Urban infrastructure | `mycorust-infrastructure` | prototype | Towns as demand, river as terrain; reports road length, loops / degree |
+| 6 | Urban infrastructure | `mycorust-infrastructure` | prototype | Towns as demand, river as terrain; reports road length, loops / degree. With a map (`tokyo`, or a map file): the Tokyo rail experiment, compared with the railways |
 | 7 | Materials twin | `mycorust-materials` | prototype | Fill, porosity, cord thickness, insulation proxy |
 | 8 | Ethics sandbox | `mycorust-ethics` | prototype | Exploit vs steward strategies on the same world |
 | 9 | Sound / music | `mycorust-sound` | prototype | Maps growth to a `mycelium-score.wav` |
@@ -232,6 +232,24 @@ Grow road, power, or drainage networks from the bottom up. Constraints become te
 ```bash
 cargo run -p mycorust-infrastructure --release
 ```
+
+**The Tokyo rail experiment.** Tero et al. (Science, 2010) let a slime mould join oat flakes laid out like the towns around Tokyo, and got a network comparable to the region's railways. `mycorust_core::transit` plays it with the mycelium: hyphae explore a hand-drawn map of the Kantō plain (sea as obstacles, mountains as light, towns as food), then the paper's tube model thins what they explored by pushing flow between the towns. The result is compared with a simplified railway graph and the minimum spanning tree on total length, mean trip, and fault tolerance.
+
+```bash
+cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]   # table
+cargo run -p mycorust --release -- --scenario tokyo                      # watch it
+```
+
+See *Tokyo Rail Scenario* in the [README](README.md) for the measures and for what is approximate.
+
+**Other maps.** The Tokyo map is a file ([`maps/tokyo.yaml`](maps/tokyo.yaml)), and the experiment runs on any map written the same way, or painted as a picture (blue water, red dots for towns, darker ground for hills):
+
+```bash
+cargo run -p mycorust-infrastructure --release -- maps/island.yaml [seed] [flow]   # table
+cargo run -p mycorust --release -- --scenario maps/island.png                       # watch it
+```
+
+[`maps/README.md`](maps/README.md) describes the map files and the colours.
 
 ---
 

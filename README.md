@@ -9,6 +9,8 @@ The growth engine lives in **`mycorust-core`**. The interactive UI and HTTP API 
 - **Headless Mode**: HTTP API server for integration with custom visualization tools
 - **Web garden**: a cute in-browser grower in [`web/`](web/), running the same engine as WebAssembly (GitHub Pages via Actions)
 
+[`web/how-it-works.html`](web/how-it-works.html), published next to the garden, walks through the engine, the transit scenarios, the tools in this repo, and the papers behind them.
+
 ### Web garden
 
 ```bash
@@ -42,10 +44,84 @@ Useful flags (after `--`):
 | `--load <FILE>` | Continue from a snapshot saved with **F5** or `GET /snapshot` (not together with `--config`) |
 | `--warmup <STEPS>` | Run this many steps before the window opens / the server starts |
 | `--screenshot-after <FRAMES>` | UI only: save a screenshot after this many frames and exit |
+| `--scenario <MAP>` | UI only: grow a transport network between the towns of a map instead of the usual simulation. `MAP` is a built-in map (`tokyo`), a map file, or a picture of a map |
+| `--map-size <CELLS>` | With `--scenario` and a picture: cells along the picture's longer side (default 200) |
+| `--save-map <FILE>` | With `--scenario`: write the map to a map file and exit |
 
 ```bash
 cargo run --release -p mycorust -- --seed 42 --warmup 2000
 ```
+
+#### Tokyo Rail Scenario
+```bash
+cargo run --release -p mycorust -- --scenario tokyo
+# or
+make run-tokyo
+```
+
+A take on the experiment of Tero et al., *Rules for Biologically Inspired Adaptive Network Design* (Science, 2010). There a slime mould (*Physarum polycephalum* — not a fungus) was given oat flakes laid out like the towns around Tokyo, and joined them with a network much like the region's railways in cost, efficiency, and fault tolerance. Here the mycelium stands in for the slime mould.
+
+A run has two phases:
+
+1. **Exploring** — hyphae start on Tokyo and forage across the Kantō plain. The sea and Lake Kasumigaura are obstacles, the mountains are bright light that slows growth, and every town is a patch of food that is never eaten bare. This is the ordinary engine with weather, zones, and fruiting switched off.
+2. **Thinning** — everything the mycelium explored becomes a mesh of tubes, and the paper's tube model runs on it: each round pushes a flow between two random towns, tubes that carry flow thicken, the rest wither and are removed. The network has settled once nothing has been removed for 400 rounds.
+
+The side panel sets the result beside two references, using the paper's measures:
+
+| Column | Meaning |
+|--------|---------|
+| `km`, `cost` | Total length of the network, in km and in multiples of the shortest tree |
+| `trip`, `x` | Mean distance between two towns over the network, in km and against the shortest tree |
+| `safe` | Fault tolerance: the chance that one broken link (a link being as likely to break as it is long) leaves every town connected |
+
+- **Railways** — today's lines between the 36 towns, simplified to 58 straight links.
+- **Shortest tree** — the minimum spanning tree of the towns: the cheapest network there could be, and one where any break cuts a town off.
+
+With the default flow, seeds 1 to 8 settle at 1.3–1.6 times the length of the shortest tree with a fault tolerance of 0.6–0.9, against 2.2 and 0.94 for the simplified railways. The flow is the knob the paper turns: less of it leaves little more than a tree, more of it keeps the spare routes open (and costs more).
+
+| Key | Action |
+|-----|--------|
+| **SPACE** | Pause/Resume |
+| **Enter** | Stop exploring and thin now; while thinning or settled, thin again from what was explored |
+| **Up / Down** | More / less flow (restarts the thinning) |
+| **Shift+Left / Shift+Right** | Slower / faster |
+| **1** | Show the railways |
+| **2** | Show the shortest tree |
+| **H** | Show the mycelium's trails |
+| **L** | Show the town names |
+| **R** | New run |
+| **P** | Take screenshot |
+
+`--seed`, `--warmup`, and `--screenshot-after` work here too. Warmup counts exploring steps and then rounds of thinning, so a large value opens the window on the settled network:
+
+```bash
+cargo run --release -p mycorust -- --scenario tokyo --seed 1 --warmup 100000
+```
+
+The same run without a window, as a table: `cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]`. From code it is `mycorust_core::transit` (`Scenario::tokyo()`, `TransitRun`, `TransitNetwork::measures()`). The map itself is [`maps/tokyo.yaml`](maps/tokyo.yaml).
+
+**What is approximate:** the map is drawn by hand. The coast is a few dozen straight lines, the mountains are round hills, the towns are a list of 36 cities rather than the paper's food sources, and the railway graph is a simplified reading of today's network. Flow is pushed between towns picked evenly, so Tokyo counts no more than Chichibu. Treat the numbers as a sketch of the paper's comparison, not a reproduction of it.
+
+#### Your Own Map
+```bash
+cargo run --release -p mycorust -- --scenario maps/island.png    # a picture of a map
+cargo run --release -p mycorust -- --scenario maps/island.yaml   # a map file
+# or
+make run-map MAP=maps/island.png
+```
+
+The Tokyo map is a file like any other ([`maps/tokyo.yaml`](maps/tokyo.yaml)), and the same run works on a map of your own. There are two ways to make one:
+
+- **Paint it.** In a picture, blue is water, a red dot is a town (the largest dot is where the mycelium starts), green and light colours are level ground, and anything else is high ground, the higher the darker. Colours are read by what they look like, so a screenshot of a map with red dots painted on it works too. [`maps/island.png`](maps/island.png) is an example.
+- **Write it.** A map file is YAML: the towns, optional rail links to compare with, and the terrain either cell by cell (rows of `~`, `.`, `1`–`9`, `^`) or as shapes in degrees (a coastline, lakes, round hills), which is how Tokyo is drawn.
+
+A picture has no names in it, so its towns are numbered. `--save-map` turns the picture into a map file to name them in, add railways, and set the scale:
+
+```bash
+cargo run --release -p mycorust -- --scenario my-map.png --save-map my-map.yaml
+```
+
+Without railways the panel compares the mycelium with the shortest tree only. Map files also run without a window: `cargo run -p mycorust-infrastructure --release -- maps/island.yaml [seed] [flow]`. [`maps/README.md`](maps/README.md) describes the format, the colours, and what a map does to the mycelium; from code it is `Scenario::from_file`, `Scenario::from_yaml` and `Scenario::to_yaml`.
 
 #### Headless Mode (HTTP API Server)
 Run the simulation without a UI, exposing an HTTP API to access simulation state:
@@ -765,9 +841,12 @@ The simulation is a Cargo workspace:
 - **`graph.rs`** — `MyceliumGraph`, the recorded network
 - **`hypha.rs`**, **`spore.rs`**, **`nutrients.rs`**, **`weather.rs`**, **`types.rs`**
 - **`metrics.rs`** — network fragmentation, resilience, shortest paths
+- **`transit/`** — transit scenarios: map files (`map.rs`, reading `maps/*.yaml`), the run in two phases (`mod.rs`), and the tube network with its thinning and measures (`network.rs`)
 
 #### App (`mycorust`)
 - **`visualization.rs`**, **`trails.rs`**, **`controls.rs`**, **`camera.rs`** — UI only (`trails.rs` bakes the fading trails into render-target layers)
+- **`transit_ui.rs`** — the window for `--scenario`
+- **`map_image.rs`** — a picture of a map read into a scenario
 - **`api.rs`** — HTTP API for headless mode
 - **`main.rs`** — UI and headless entry points
 

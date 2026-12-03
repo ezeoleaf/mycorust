@@ -10,6 +10,16 @@ build:
 run-release:
 	cargo run --release -p mycorust
 
+# The Tokyo rail experiment: the mycelium joins the towns of the Kantō plain
+run-tokyo:
+	cargo run --release -p mycorust -- --scenario tokyo
+
+# The same on a map of your own: a map file or a picture (see maps/README.md)
+#   make run-map MAP=maps/island.png
+MAP ?= maps/island.yaml
+run-map:
+	cargo run --release -p mycorust -- --scenario $(MAP)
+
 run-headless:
 	cargo run -p mycorust --no-default-features -- --headless
 
