@@ -8,4 +8,4 @@ description = "Digital twin metrics for mycelium materials"
 
 [dependencies]
 mycorust-core.workspace = true
-rand.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

@@ -4,7 +4,7 @@ MycoRust is split so the **growth engine** can be reused without the interactive
 
 ```text
 mycorust/
-├── crates/mycorust-core   # library: step, nutrients, weather, network metrics
+├── crates/mycorust-core   # library: step, nutrients, weather, graph, snapshots, metrics
 ├── crates/mycorust        # interactive app (Macroquad UI + headless HTTP API)
 ├── web/                   # cute in-browser garden (GitHub Pages)
 └── ideas/*                # experiments that only depend on the core
@@ -16,7 +16,7 @@ Every idea crate does the same thing at heart:
 2. Create a `Simulation`
 3. Seed nutrients, obstacles, or weather
 4. Call `sim.step_n(...)`
-5. Read `analyze(&sim)` (and sometimes the graph helpers)
+5. Read `analyze(&sim)` (and sometimes the mycelium graph)
 
 ```rust
 use mycorust_core::{analyze, Simulation, SimulationConfig};
@@ -47,13 +47,58 @@ cargo run -- --headless      # HTTP API
 | Piece | What it is for |
 | --- | --- |
 | `Simulation` / `SimulationConfig` | Grow hyphae, branch, fuse, remember, fruit |
+| `Grid<T>` | Every field (`nutrients.sugar`, `obstacles`, `soil_moisture`, `zones`, …): flat storage indexed as `grid[(x, y)]`, plus `get`, `fill`, `iter`, `as_slice`, `size`, `to_nested` |
 | `NutrientGrid::add_patch` / `clear` | Paint food, images, towns, mazes |
 | `Weather` / `EnvironmentalStress` | Drought, flood, heat, cold, pollution |
 | `Simulation::apply_stress` | Hold a climate shock on the live network |
 | `analyze` → `NetworkMetrics` | Biomass, fragmentation, loops, moisture, memory |
-| `SimulationConfig::record_segments` | Hyphal trails; leave **on** for the UI / generative SVG, **off** for other experiments |
+| `SimulationConfig::record_segments` | Hyphal trails (`state.segments`, oldest first; `sim.segment_age(&segment)` for fading); leave **on** for the UI / generative SVG, **off** for other experiments |
+| `SimulationConfig::record_graph` → `MyceliumGraph` | The whole mycelium body in `state.graph`, kept after tips die: `nodes`, `edges` (growth, fusion, anastomosis), `nearest_node`, `shortest_path`, `total_length`, `component_count`, `cycle_count`. Off by default; `graph_node_spacing` sets the detail |
+| `SimulationConfig::species` / `SpeciesConfig` | Several species in one world, each with growth, branching, metabolism, uptake, and chemotaxis multipliers; `Hypha::species`, `sim.species_counts()`, `sim.spawn_hypha_of_species(...)` |
+| `to_json` / `from_json`, `save_snapshot` / `load_snapshot` | Save a run (config + full state) and resume it later |
 
-`NetworkMetrics` includes living hyphae, connections, energy, connected components, fragmentation (`1 - largest_component / living`), mean degree, cycle count, nutrient mass, memory mass, and a `resilience_score()` in `0..=1`.
+`NetworkMetrics` includes living hyphae, connections, energy, connected components, fragmentation (`1 - largest_component / living`), mean degree, cycle count, nutrient mass, memory mass, and a `resilience_score()` in `0..=1`. It describes the **living tips**; `state.graph` describes the body they have laid down.
+
+Grids, the graph, species, and snapshots together:
+
+```rust
+use mycorust_core::{Simulation, SimulationConfig, SpeciesConfig};
+
+let config = SimulationConfig {
+    grid_size: 80,
+    record_graph: true, // keep the whole body, not just the tips
+    species: vec![
+        SpeciesConfig { name: "pioneer".into(), growth: 1.3, ..SpeciesConfig::default() },
+        SpeciesConfig { name: "hoarder".into(), uptake: 1.2, ..SpeciesConfig::default() },
+    ],
+    ..SimulationConfig::default()
+};
+let mut sim = Simulation::with_config(&mut rng, config);
+
+// Grids are flat and indexed by (x, y)
+sim.state.obstacles[(10, 12)] = true;
+sim.state.nutrients.add_patch(60, 60, 6.0, 1.0, 0.5);
+let sugar_here = sim.state.nutrients.sugar[(60, 60)];
+let wet_cells = sim.state.soil_moisture.iter().filter(|&&m| m > 0.5).count();
+
+sim.step_n(&mut rng, 400);
+println!("living tips per species: {:?}", sim.species_counts());
+
+// Route along the mycelium body
+let graph = &sim.state.graph;
+if let (Some(a), Some(b)) = (graph.nearest_node(40.0, 40.0), graph.nearest_node(60.0, 60.0)) {
+    if let Some((length, nodes)) = graph.shortest_path(a, b) {
+        println!("{length:.1} cells through {} nodes", nodes.len());
+    }
+}
+
+// Stop here, carry on later (or somewhere else)
+sim.save_snapshot("colony.json")?;
+let mut resumed = Simulation::load_snapshot("colony.json")?;
+resumed.step_n(&mut rng, 100);
+```
+
+A snapshot does not include the random number generator, so a resumed run only repeats the original if both continue from identically seeded RNGs.
 
 ---
 
@@ -62,15 +107,15 @@ cargo run -- --headless      # HTTP API
 | # | Idea | Crate | Status | What it runs |
 | --- | --- | --- | --- | --- |
 | 1 | Climate bio-indicator | `mycorust-climate` | prototype | Grow → drought → recover; prints fragmentation and resilience |
-| 2 | Fungal routing | `mycorust-routing` | prototype | Two nutrient patches; mycelium path vs Euclidean stretch |
+| 2 | Fungal routing | `mycorust-routing` | prototype | Two nutrient patches; route along the recorded mycelium body vs Euclidean stretch |
 | 3 | Living compression | `mycorust-compression` | prototype | Nutrient glyph → graph size vs occupied cells |
 | 4 | Generative tools | `mycorust-generative` | prototype | Writes `mycelium-art.svg` from trails and fusions |
-| 5 | Intelligence benchmark | `mycorust-benchmark` | prototype | Maze connect + memory + shock adaptation score |
-| 6 | Urban infrastructure | `mycorust-infrastructure` | prototype | Towns as demand, river as terrain; reports loops / degree |
+| 5 | Intelligence benchmark | `mycorust-benchmark` | prototype | Maze connect + memory + shock adaptation score, seeded, with ms/step |
+| 6 | Urban infrastructure | `mycorust-infrastructure` | prototype | Towns as demand, river as terrain; reports road length, loops / degree. With a map (`tokyo`, or a map file): the Tokyo rail experiment, compared with the railways |
 | 7 | Materials twin | `mycorust-materials` | prototype | Fill, porosity, cord thickness, insulation proxy |
 | 8 | Ethics sandbox | `mycorust-ethics` | prototype | Exploit vs steward strategies on the same world |
 | 9 | Sound / music | `mycorust-sound` | prototype | Maps growth to a `mycelium-score.wav` |
-| 10 | Evolutionary sandbox | `mycorust-evolution` | prototype | Mutates genomes; selects biomass + resilience |
+| 10 | Evolutionary sandbox | `mycorust-evolution` | prototype | Mutates genomes; selects biomass + resilience; candidates scored in parallel |
 
 These are **working sketches**, not papers. They exist so the next step is science or design on top of a shared engine, not another copy of the simulator.
 
@@ -100,9 +145,11 @@ cargo run -p mycorust-climate --release
 
 Treat the mycelium as a graph:
 
-- **nodes** — nutrient patches / hyphal tips
+- **nodes** — nutrient patches / points along the hyphae
 - **edges** — hyphae and anastomoses
 - **flow** — carbon and nitrogen
+
+The experiment turns on `record_graph`, so the route runs through the mycelium the colony actually built (`graph.shortest_path`), including stretches whose tips have since died. Each patch centre is joined to every body node inside the patch, and the route is measured centre to centre. The tip-to-tip measure (`shortest_path_length` over living hyphae) is printed next to it; with the default seed it ends as `none`, because the tips that linked the patches are gone while the body they built still connects them.
 
 Let it solve shortest paths, fault-tolerant routing, and congestion, then compare with Dijkstra, A*, or ant-colony methods.
 
@@ -165,8 +212,11 @@ Score the network the way you would score a model:
 - Reservoir computing with mycelium is barely explored
 
 ```bash
-cargo run -p mycorust-benchmark --release
+cargo run -p mycorust-benchmark --release          # seed 19
+cargo run -p mycorust-benchmark --release -- 7     # any other seed
 ```
+
+The scores are identical for a given seed; only the final `ms/step` line depends on the machine.
 
 ---
 
@@ -182,6 +232,24 @@ Grow road, power, or drainage networks from the bottom up. Constraints become te
 ```bash
 cargo run -p mycorust-infrastructure --release
 ```
+
+**The Tokyo rail experiment.** Tero et al. (Science, 2010) let a slime mould join oat flakes laid out like the towns around Tokyo, and got a network comparable to the region's railways. `mycorust_core::transit` plays it with the mycelium: hyphae explore a hand-drawn map of the Kantō plain (sea as obstacles, mountains as light, towns as food), then the paper's tube model thins what they explored by pushing flow between the towns. The result is compared with a simplified railway graph and the minimum spanning tree on total length, mean trip, and fault tolerance.
+
+```bash
+cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]   # table
+cargo run -p mycorust --release -- --scenario tokyo                      # watch it
+```
+
+See *Tokyo Rail Scenario* in the [README](README.md) for the measures and for what is approximate.
+
+**Other maps.** The Tokyo map is a file ([`maps/tokyo.yaml`](maps/tokyo.yaml)), and the experiment runs on any map written the same way, or painted as a picture (blue water, red dots for towns, darker ground for hills):
+
+```bash
+cargo run -p mycorust-infrastructure --release -- maps/island.yaml [seed] [flow]   # table
+cargo run -p mycorust --release -- --scenario maps/island.png                       # watch it
+```
+
+[`maps/README.md`](maps/README.md) describes the map files and the colours.
 
 ---
 
@@ -230,11 +298,14 @@ Almost no open-source tools exist for this.
 cargo run -p mycorust-evolution --release
 ```
 
+Each generation's candidates are scored in parallel (rayon). Every candidate runs in its own simulation with its own RNG, seeded from the generation number, so the output is the same on any number of threads. Real multi-species worlds are available through `SimulationConfig::species`; this sandbox still evolves one strategy per world.
+
 ---
 
 ## Adding a new idea
 
 1. Copy an existing `ideas/*` crate.
-2. Depend only on `mycorust-core` (and `rand` if you need a seeded RNG).
+2. Depend only on `mycorust-core` (and `rand` if you need a seeded RNG, `rayon` if you run many simulations at once).
 3. Add the member path to the root `Cargo.toml` workspace list.
 4. Keep the interactive UI out of the experiment — if you need pictures, write SVG/CSV from core state, or drive the existing headless API.
+5. Seed the RNG (`StdRng::seed_from_u64`) so a run can be repeated, and turn on `record_graph` when the question is about the network's shape rather than its living tips.

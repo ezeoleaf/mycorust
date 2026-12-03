@@ -5,18 +5,19 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 fn experiment_config(exploit: bool) -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 72;
-    c.max_hyphae = if exploit { 700 } else { 280 };
-    c.max_hyphae_branching_threshold = if exploit { 600 } else { 220 };
-    c.branch_prob = if exploit { 0.02 } else { 0.006 };
-    c.nutrient_decay = if exploit { 0.03 } else { 0.008 };
-    c.nutrient_regen_rate = if exploit { 0.001 } else { 0.006 };
-    c.obstacle_count = 15;
-    c.weather_enabled = false;
-    c.initial_hyphae_count = 6;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 72,
+        max_hyphae: if exploit { 700 } else { 280 },
+        max_hyphae_branching_threshold: if exploit { 600 } else { 220 },
+        branch_prob: if exploit { 0.02 } else { 0.006 },
+        nutrient_decay: if exploit { 0.03 } else { 0.008 },
+        nutrient_regen_rate: if exploit { 0.001 } else { 0.006 },
+        obstacle_count: 15,
+        weather_enabled: false,
+        initial_hyphae_count: 6,
+        record_segments: false,
+        ..SimulationConfig::default()
+    }
 }
 
 fn run(label: &str, exploit: bool) {

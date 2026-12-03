@@ -136,6 +136,16 @@ h1 {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
+.how {
+  color: inherit;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
+
+.how:hover {
+  color: var(--leaf);
+}
+
 .hint {
   max-width: 16rem;
   text-align: right;

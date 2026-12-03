@@ -5,16 +5,17 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 80;
-    c.max_hyphae = 550;
-    c.max_hyphae_branching_threshold = 450;
-    c.obstacle_count = 10;
-    c.weather_enabled = false;
-    c.density_inhibition_enabled = true;
-    c.initial_hyphae_count = 10;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 80,
+        max_hyphae: 550,
+        max_hyphae_branching_threshold: 450,
+        obstacle_count: 10,
+        weather_enabled: false,
+        density_inhibition_enabled: true,
+        initial_hyphae_count: 10,
+        record_segments: false,
+        ..SimulationConfig::default()
+    }
 }
 
 fn main() {
@@ -48,7 +49,10 @@ fn main() {
     println!("Porosity:          {porosity:.3}");
     println!("Mean thickness:    {thickness:.3} (age-scaled hyphal cords)");
     println!("Mean density map:  {:.4}", m.mean_density);
-    println!("Failure hint:      fragmentation={:.3} (voids / weak spans)", m.fragmentation);
+    println!(
+        "Failure hint:      fragmentation={:.3} (voids / weak spans)",
+        m.fragmentation
+    );
     println!(
         "Insulation proxy:  {:.3} (porosity * intactness)",
         porosity * (1.0 - m.fragmentation)

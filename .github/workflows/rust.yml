@@ -16,7 +16,16 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Install system libraries for the UI
+      run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+    - uses: Swatinem/rust-cache@v2
+    - name: Check formatting
+      run: cargo fmt --all -- --check
+    - name: Clippy
+      run: cargo clippy --workspace --all-targets -- -D warnings
     - name: Build
-      run: cargo build --verbose
+      run: cargo build --workspace --verbose
+    - name: Build headless only
+      run: cargo build -p mycorust --no-default-features --verbose
     - name: Run tests
-      run: cargo test --verbose
+      run: cargo test --workspace --verbose

@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "crates/mycorust-core/**"
+      - "crates/mycorust-wasm/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Makefile"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -25,6 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install the wasm target
+        run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the engine into web/mycorust.wasm
+        run: make web
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

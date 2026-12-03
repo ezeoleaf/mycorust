@@ -1,0 +1,375 @@
+/* The reading pages. The garden itself is styled by styles.css; the palette is shared. */
+:root {
+  --moss: #15221c;
+  --moss-deep: #0e1613;
+  --leaf: #7cb86a;
+  --cream: #f3ead7;
+  --cap: #e07a5f;
+  --stem: #f4e4c8;
+  --tube: #ffd138;
+  --dim: rgba(243, 234, 215, 0.68);
+  --line: rgba(243, 234, 215, 0.16);
+  --card: rgba(243, 234, 215, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+}
+
+body {
+  margin: 0;
+  color: var(--cream);
+  font-family: Nunito, system-ui, sans-serif;
+  font-size: 1.06rem;
+  line-height: 1.65;
+  background: radial-gradient(1100px 760px at 48% 0%, #2c4d39 0%, var(--moss) 52%, var(--moss-deep) 100%) fixed;
+}
+
+a {
+  color: var(--leaf);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--stem);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 20px;
+  background: rgba(14, 22, 19, 0.86);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar .home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--cream);
+  text-decoration: none;
+}
+
+.bar .home svg {
+  width: 30px;
+  height: 30px;
+}
+
+.bar nav {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  scrollbar-width: none;
+}
+
+.bar nav a {
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.bar nav a:hover {
+  color: var(--cream);
+}
+
+main {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 20px 80px;
+}
+
+.hero {
+  padding: 64px 0 24px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: Fraunces, Georgia, serif;
+  line-height: 1.2;
+}
+
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+}
+
+h2 {
+  margin: 72px 0 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 1.8rem;
+}
+
+h3 {
+  margin: 34px 0 6px;
+  font-size: 1.22rem;
+  color: var(--stem);
+}
+
+.lead {
+  max-width: 40rem;
+  font-size: 1.22rem;
+  color: var(--stem);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.button {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--cream);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.button.primary {
+  border-color: var(--cap);
+  background: var(--cap);
+  color: #2b221c;
+}
+
+.button:hover {
+  border-color: var(--stem);
+  color: var(--stem);
+}
+
+.button.primary:hover {
+  background: var(--stem);
+  color: #2b221c;
+}
+
+code,
+pre,
+kbd {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(243, 234, 215, 0.1);
+}
+
+pre {
+  margin: 16px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(8, 12, 10, 0.6);
+  line-height: 1.5;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+
+pre .note {
+  color: var(--dim);
+}
+
+figure {
+  margin: 26px 0;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+figcaption {
+  margin-top: 8px;
+  font-size: 0.92rem;
+  color: var(--dim);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.wide {
+  width: min(1100px, calc(100vw - 40px));
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+
+.steps {
+  padding-left: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 10px 14px 10px 54px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 14px;
+  top: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: var(--moss-deep);
+  font-weight: 800;
+  line-height: 28px;
+  text-align: center;
+}
+
+.steps b {
+  color: var(--stem);
+}
+
+.formula {
+  margin: 18px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-left: 3px solid var(--tube);
+  background: var(--card);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.16rem;
+  white-space: nowrap;
+}
+
+.formula var,
+p var,
+li var,
+td var {
+  font-family: Fraunces, Georgia, serif;
+  font-style: italic;
+}
+
+.table {
+  margin: 18px 0;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.96rem;
+}
+
+th,
+td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--dim);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+td.number,
+th.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  vertical-align: -1px;
+}
+
+.aside {
+  margin: 22px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cap);
+  border-radius: 0 12px 12px 0;
+  background: var(--card);
+}
+
+.aside p {
+  margin: 0;
+}
+
+.aside p + p {
+  margin-top: 8px;
+}
+
+.papers {
+  padding-left: 0;
+  list-style: none;
+}
+
+.papers li {
+  margin: 0 0 16px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+
+.papers .use {
+  display: block;
+  color: var(--dim);
+  font-size: 0.94rem;
+}
+
+footer {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 640px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    padding-top: 40px;
+  }
+}

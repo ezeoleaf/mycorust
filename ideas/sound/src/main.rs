@@ -7,16 +7,17 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 64;
-    c.max_hyphae = 350;
-    c.max_hyphae_branching_threshold = 280;
-    c.obstacle_count = 20;
-    c.weather_enabled = true;
-    c.seasonal_cycles_enabled = false;
-    c.initial_hyphae_count = 5;
-    c.record_segments = false;
-    c
+    SimulationConfig {
+        grid_size: 64,
+        max_hyphae: 350,
+        max_hyphae_branching_threshold: 280,
+        obstacle_count: 20,
+        weather_enabled: true,
+        seasonal_cycles_enabled: false,
+        initial_hyphae_count: 5,
+        record_segments: false,
+        ..SimulationConfig::default()
+    }
 }
 
 fn write_wav(path: &str, samples: &[f32], sample_rate: u32) {

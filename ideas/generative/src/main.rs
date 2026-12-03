@@ -8,15 +8,16 @@ use rand::SeedableRng;
 use std::fs;
 
 fn experiment_config() -> SimulationConfig {
-    let mut c = SimulationConfig::default();
-    c.grid_size = 100;
-    c.max_hyphae = 600;
-    c.max_hyphae_branching_threshold = 480;
-    c.obstacle_count = 40;
-    c.weather_enabled = true;
-    c.seasonal_cycles_enabled = false;
-    c.initial_hyphae_count = 8;
-    c
+    SimulationConfig {
+        grid_size: 100,
+        max_hyphae: 600,
+        max_hyphae_branching_threshold: 480,
+        obstacle_count: 40,
+        weather_enabled: true,
+        seasonal_cycles_enabled: false,
+        initial_hyphae_count: 8,
+        ..SimulationConfig::default()
+    }
 }
 
 fn main() {
@@ -32,7 +33,7 @@ fn main() {
     svg.push_str(r##"<rect width="100%" height="100%" fill="#0c1a3a"/>"##);
 
     for seg in &sim.state.segments {
-        let fade = 1.0 - (seg.age / sim.config.max_segment_age).clamp(0.0, 1.0);
+        let fade = 1.0 - (sim.segment_age(seg) / sim.config.max_segment_age).clamp(0.0, 1.0);
         let w = 0.6 + fade * 1.2;
         svg.push_str(&format!(
             r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d8c9a3" stroke-opacity="{:.3}" stroke-width="{:.2}"/>"##,

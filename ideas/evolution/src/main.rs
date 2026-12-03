@@ -3,6 +3,7 @@
 use mycorust_core::{analyze, Simulation, SimulationConfig};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use rayon::prelude::*;
 
 #[derive(Clone, Debug)]
 struct Genome {
@@ -35,19 +36,20 @@ impl Genome {
     }
 
     fn to_config(&self) -> SimulationConfig {
-        let mut c = SimulationConfig::default();
-        c.grid_size = 56;
-        c.max_hyphae = 220;
-        c.max_hyphae_branching_threshold = 180;
-        c.obstacle_count = 25;
-        c.weather_enabled = false;
-        c.initial_hyphae_count = 4;
-        c.branch_prob = self.branch_prob;
-        c.angle_wander_range = self.wander;
-        c.anastomosis_distance = self.anastomosis;
-        c.memory_influence = self.memory_influence;
-        c.record_segments = false;
-        c
+        SimulationConfig {
+            grid_size: 56,
+            max_hyphae: 220,
+            max_hyphae_branching_threshold: 180,
+            obstacle_count: 25,
+            weather_enabled: false,
+            initial_hyphae_count: 4,
+            branch_prob: self.branch_prob,
+            angle_wander_range: self.wander,
+            anastomosis_distance: self.anastomosis,
+            memory_influence: self.memory_influence,
+            record_segments: false,
+            ..SimulationConfig::default()
+        }
     }
 }
 
@@ -69,9 +71,13 @@ fn main() {
     println!("Selecting for biomass + resilience, against fragmentation.\n");
 
     for gen in 0..5 {
+        // One world per generation, fixed before the parallel section: every
+        // candidate gets its own RNG from this seed, so thread scheduling
+        // cannot change the scores or their order.
+        let world_seed = 1000 + gen as u64;
         let mut scored: Vec<(f32, Genome)> = population
-            .iter()
-            .map(|g| (fitness(g, 1000 + gen as u64), g.clone()))
+            .par_iter()
+            .map(|g| (fitness(g, world_seed), g.clone()))
             .collect();
         scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
         println!(
@@ -86,11 +92,7 @@ fn main() {
         let second = scored[1].1.clone();
         population = vec![elite.clone(), second.clone()];
         while population.len() < pop_size {
-            let parent = if rng.gen_bool(0.6) {
-                &elite
-            } else {
-                &second
-            };
+            let parent = if rng.gen_bool(0.6) { &elite } else { &second };
             population.push(parent.mutate(&mut rng));
         }
     }

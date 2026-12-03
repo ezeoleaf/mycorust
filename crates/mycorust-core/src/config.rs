@@ -1,12 +1,42 @@
 // Global configuration and constants
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool {
-    true
+/// Per-species multipliers applied on top of the shared parameters.
+/// `1.0` everywhere reproduces the single-species behaviour.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeciesConfig {
+    pub name: String,
+    pub growth: f32,     // Step size
+    pub branching: f32,  // Branch probability
+    pub metabolism: f32, // Energy loss per step
+    pub uptake: f32,     // Nutrient absorbed per step
+    pub chemotaxis: f32, // Gradient steering strength
 }
 
-// Configuration struct for simulation parameters
-#[derive(Clone, Debug, Serialize, Deserialize)]
+impl SpeciesConfig {
+    const NEUTRAL: SpeciesConfig = SpeciesConfig {
+        name: String::new(),
+        growth: 1.0,
+        branching: 1.0,
+        metabolism: 1.0,
+        uptake: 1.0,
+        chemotaxis: 1.0,
+    };
+}
+
+impl Default for SpeciesConfig {
+    fn default() -> Self {
+        Self::NEUTRAL
+    }
+}
+
+static NEUTRAL_SPECIES: SpeciesConfig = SpeciesConfig::NEUTRAL;
+
+// Configuration struct for simulation parameters.
+// Fields missing from a config file fall back to their defaults.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SimulationConfig {
     // Grid/display
     pub grid_size: usize,
@@ -81,8 +111,11 @@ pub struct SimulationConfig {
     pub max_segment_age: f32,
     pub segment_age_increment: f32,
     /// Record hyphal trails. Visualization-only; disable in headless experiments.
-    #[serde(default = "default_true")]
     pub record_segments: bool,
+    /// Keep the whole mycelium as a node/edge graph (`SimulationState::graph`).
+    /// It only grows, so leave it off unless an experiment reads it.
+    pub record_graph: bool,
+    pub graph_node_spacing: f32, // Distance a tip travels between graph nodes
 
     // Fruiting
     pub fruiting_min_hyphae: usize,
@@ -159,6 +192,11 @@ pub struct SimulationConfig {
 
     // Camera
     pub camera_enabled: bool, // Enable camera pan/zoom functionality
+
+    // Species
+    /// Competing species. Empty means one species with neutral traits.
+    /// Hyphae only fuse and connect within their own species.
+    pub species: Vec<SpeciesConfig>,
 }
 
 impl Default for SimulationConfig {
@@ -223,6 +261,8 @@ impl Default for SimulationConfig {
             max_segment_age: 10.0,
             segment_age_increment: 0.01,
             record_segments: true,
+            record_graph: false,
+            graph_node_spacing: 2.0,
             fruiting_min_hyphae: 12,
             fruiting_threshold_total_energy: 6.0,
             fruiting_cooldown: 10.0,
@@ -275,7 +315,7 @@ impl Default for SimulationConfig {
             moisture_decay_rate: 0.999,      // Moisture evaporates slowly
             moisture_rain_gain: 0.05,        // Rain adds moisture
             moisture_growth_multiplier: 0.5, // Moisture strongly affects growth
-            moisture_branching_multiplier: 0.3, // Moisture affects branching
+            moisture_branching_multiplier: 0.5, // Moisture affects branching
             moisture_nutrient_multiplier: 0.4, // Moisture affects nutrient availability
             // Light exposure system
             light_exposure_enabled: true,
@@ -294,6 +334,8 @@ impl Default for SimulationConfig {
             // Camera
             // Disabled by default for now until we have a proper camera system
             camera_enabled: false,
+
+            species: Vec::new(),
         }
     }
 }
@@ -305,6 +347,15 @@ impl SimulationConfig {
 
     pub fn hyphae_avoidance_distance_sq(&self) -> f32 {
         self.hyphae_avoidance_distance * self.hyphae_avoidance_distance
+    }
+
+    pub fn species_count(&self) -> usize {
+        self.species.len().max(1)
+    }
+
+    /// Traits of species `id`; neutral if the id is not configured.
+    pub fn species_traits(&self, id: u8) -> &SpeciesConfig {
+        self.species.get(id as usize).unwrap_or(&NEUTRAL_SPECIES)
     }
 
     /// Load configuration from a file (YAML or JSON).
@@ -328,11 +379,11 @@ impl SimulationConfig {
             .map(|ext| ext.to_lowercase());
 
         let config = match ext.as_deref() {
-            Some("yaml") | Some("yml") => serde_yaml::from_str(&contents)?,
+            Some("yaml") | Some("yml") => serde_yaml_ng::from_str(&contents)?,
             Some("json") => serde_json::from_str(&contents)?,
             _ => {
                 // Try YAML first, then JSON
-                match serde_yaml::from_str(&contents) {
+                match serde_yaml_ng::from_str(&contents) {
                     Ok(config) => config,
                     Err(_) => serde_json::from_str(&contents)?,
                 }
@@ -348,7 +399,7 @@ impl SimulationConfig {
         path: P,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let path = path.as_ref();
-        let yaml = serde_yaml::to_string(self)?;
+        let yaml = serde_yaml_ng::to_string(self)?;
         std::fs::write(path, yaml)?;
         Ok(())
     }
@@ -368,7 +419,7 @@ impl SimulationConfig {
 
     /// Try to load config from common default locations, or return default.
     pub fn from_default_paths() -> Self {
-        let default_paths = vec!["config.yaml", "config.yml", "config.json"];
+        let default_paths = ["config.yaml", "config.yml", "config.json"];
 
         for path in &default_paths {
             if std::path::Path::new(path).exists() {
@@ -388,5 +439,31 @@ impl SimulationConfig {
 
         // No config file found, use default
         Self::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_config_falls_back_to_defaults() {
+        let config: SimulationConfig =
+            serde_yaml_ng::from_str("grid_size: 64\nspecies:\n  - name: fast\n    growth: 1.5\n")
+                .unwrap();
+        assert_eq!(config.grid_size, 64);
+        assert_eq!(config.max_hyphae, SimulationConfig::default().max_hyphae);
+        assert_eq!(config.species_count(), 1);
+        assert_eq!(config.species_traits(0).growth, 1.5);
+        assert_eq!(config.species_traits(0).uptake, 1.0);
+        assert_eq!(config.species_traits(7).growth, 1.0);
+    }
+
+    #[test]
+    fn yaml_round_trip() {
+        let config = SimulationConfig::default();
+        let yaml = serde_yaml_ng::to_string(&config).unwrap();
+        let back: SimulationConfig = serde_yaml_ng::from_str(&yaml).unwrap();
+        assert_eq!(config, back);
     }
 }

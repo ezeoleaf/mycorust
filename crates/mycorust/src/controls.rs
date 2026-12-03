@@ -104,6 +104,19 @@ pub fn handle_controls<R: Rng>(
         *take_screenshot = true;
     }
 
+    // Snapshot (F5 key) - continue from it later with --load
+    if is_key_pressed(KeyCode::F5) {
+        let filename = format!("mycorust_snapshot_{}.json", crate::unix_timestamp());
+        match sim.save_snapshot(&filename) {
+            Ok(_) => {
+                println!("Snapshot saved: {}", filename);
+            }
+            Err(e) => {
+                eprintln!("Failed to save snapshot {}: {}", filename, e);
+            }
+        }
+    }
+
     // Help popup (F1 key, or Escape to close when visible)
     if is_key_pressed(KeyCode::F1) {
         sim.toggle_help_popup();
@@ -127,30 +140,14 @@ pub fn handle_controls<R: Rng>(
     }
 
     // Helper function to convert screen mouse position to world coordinates
-    // Extract camera state and config to avoid borrowing conflicts
-    let camera_enabled = sim.config.camera_enabled;
-    let camera_x = camera.x;
-    let camera_y = camera.y;
-    let camera_zoom = camera.zoom;
     let grid_size = sim.config.grid_size;
     let cell_size = sim.config.cell_size;
-    let screen_width = screen_width();
-    let screen_height = screen_height();
 
     let mouse_to_world = |mx: f32, my: f32| -> (f32, f32) {
-        if camera_enabled {
+        if camera.enabled {
             // Camera is enabled, use camera coordinate conversion
-            // When camera is enabled, we need to account for zoom and position
-            // Simplified: approximate conversion (actual conversion would use camera matrix)
-            // At zoom 1.0, viewport shows grid_width units, so 1 screen pixel ≈ grid_width/screen_width world units
-            let grid_width = (grid_size as f32) * cell_size;
-            let viewport_width = grid_width / camera_zoom;
-
-            // Convert screen coordinates to world coordinates
-            // Screen center maps to camera target
-            let world_x = (mx - screen_width * 0.5) * (viewport_width / screen_width) + camera_x;
-            let world_y = (my - screen_height * 0.5) * (viewport_width / screen_width) + camera_y;
-            (world_x, world_y)
+            let world = camera.screen_to_world(vec2(mx, my));
+            (world.x, world.y)
         } else {
             // Camera is disabled, use direct mapping (1:1 screen to world)
             (mx, my)
@@ -219,7 +216,7 @@ pub fn get_controls_text(camera_enabled: bool) -> Vec<ControlText> {
             color: Color::new(1.0, 1.0, 1.0, 0.7),
         },
         ControlText {
-            text: "S=Spawn | N=Sugar patch | T=Nitrogen patch | LMB=Sugar | RMB=Nitrogen",
+            text: "S=Spawn | N=Sugar patch | T=Nitrogen patch | LMB=Sugar | RMB=Nitrogen | F5=Save snapshot",
             font_size: 16.0,
             color: Color::new(1.0, 1.0, 1.0, 0.7),
         },

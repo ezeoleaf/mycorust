@@ -57,6 +57,8 @@ density_decay_rate: 0.99  # Rate at which density map decays over time
 max_segment_age: 10.0  # Maximum age before segments are removed
 segment_age_increment: 0.01  # How fast segments age per frame
 record_segments: true  # Record hyphal trails (disable in headless experiments)
+record_graph: false  # Keep the whole mycelium as a node/edge graph (GET /graph); it only grows, so leave off unless needed
+graph_node_spacing: 2.0  # Distance a tip travels between graph nodes
 
 # Fruiting
 fruiting_min_hyphae: 12  # Minimum hyphae count to spawn fruiting bodies
@@ -126,7 +128,7 @@ moisture_diffusion_rate: 0.02  # Rate of moisture diffusion
 moisture_decay_rate: 0.999  # Rate of moisture evaporation
 moisture_rain_gain: 0.05  # Moisture gain from rain
 moisture_growth_multiplier: 0.5  # How much moisture affects growth
-moisture_branching_multiplier: 0.3  # How much moisture affects branching
+moisture_branching_multiplier: 0.5  # How much moisture affects branching
 moisture_nutrient_multiplier: 0.4  # How much moisture affects nutrient availability
 
 # Light Exposure System
@@ -152,3 +154,17 @@ senescence_distance_threshold: 30.0  # Distance from main network that increases
 senescence_weather_extreme_threshold: 0.3  # Weather temperature threshold for extreme conditions (too hot/cold)
 senescence_unsupported_collapse_distance: 50.0  # Distance beyond which unsupported branches collapse
 senescence_min_age: 5.0  # Minimum age before senescence applies, giving hyphae time to establish connections
+
+# Species
+# Each entry starts its own colony; values are multipliers on the shared parameters above.
+# Leave the list empty for a single species.
+species: []
+# species:
+#   - name: Pioneer
+#     growth: 1.3       # Step size
+#     metabolism: 1.2   # Energy loss per step
+#   - name: Forager
+#     chemotaxis: 1.5   # Gradient steering strength
+#     uptake: 1.2       # Nutrient absorbed per step
+#   - name: Weaver
+#     branching: 1.4    # Branch probability
