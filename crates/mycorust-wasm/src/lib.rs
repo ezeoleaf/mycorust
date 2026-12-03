@@ -440,12 +440,12 @@ mod tests {
             assert_eq!(f.tips.len() % 3, 0);
             assert_eq!(f.segments.len() % 5, 0);
             assert_eq!(f.links.len() % 5, 0);
-            for s in f.segments.chunks_exact(5) {
+            for s in f.segments.as_chunks::<5>().0 {
                 assert!(s[..4].iter().all(|c| (0.0..size).contains(c)), "{s:?}");
                 assert!((0.0..=1.0).contains(&s[4]), "{s:?}");
             }
             // Oldest first
-            let ages: Vec<f32> = f.segments.chunks_exact(5).map(|s| s[4]).collect();
+            let ages: Vec<f32> = f.segments.as_chunks::<5>().0.iter().map(|s| s[4]).collect();
             assert!(ages.windows(2).all(|pair| pair[0] >= pair[1]));
         });
     }
