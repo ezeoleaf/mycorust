@@ -47,7 +47,7 @@ fn table(species: &[Species], dew: bool, rng: &mut StdRng) {
         let days = climate.years(SKIES, rng);
         print!("{:>8.0} {:>8.1}", climate.showers_per_year, hours);
         for (lichen, best) in species.iter().zip(&mut best) {
-            let net = yearly(lichen, &days, ROCK.0, ROCK.1, 0.0).net();
+            let net = yearly(lichen, &days, ROCK.0, ROCK.1, 0.0, 0.0).net();
             if net > best.0 {
                 *best = (net, hours);
             }

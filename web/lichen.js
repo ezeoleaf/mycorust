@@ -19,11 +19,17 @@
   // In the order of the engine's species
   const LICHENS = [
     { name: "Map crust", short: "crust", color: [189, 209, 56], note: "slow, and it stands sun, drought and dirty air." },
-    { name: "Sun rosette", short: "rosette", color: [245, 148, 31], note: "quick where the rock holds water, and it grows over its neighbours." },
+    { name: "Sun rosette", short: "rosette", color: [245, 148, 31], note: "quick where the rock holds water, it grows over its neighbours, and a farm feeds it." },
     { name: "Old beard", short: "beard", color: [168, 224, 214], note: "it lives on dew, on open rock, in clean air." },
-    { name: "Rain jelly", short: "jelly", color: [51, 77, 41], note: "it wants shade and long rain, and it leaves nitrogen behind." },
+    { name: "Rain jelly", short: "jelly", color: [51, 77, 41], note: "it wants shade, long rain and clean air, and it leaves nitrogen behind." },
   ];
   const SMOKE = "smoke";
+  const FARM = "farm";
+  // What a tap leaves that is not a lichen
+  const SOURCES = {
+    [SMOKE]: { title: "A tap lets smoke rise, or puts one out", color: [150, 144, 138] },
+    [FARM]: { title: "A tap puts a farm there, or takes one away", color: [205, 196, 92] },
+  };
   const FIRST_PICK = 1;
 
   // What is shown under the lichens
@@ -42,6 +48,7 @@
   const EARTH = [115, 71, 31];
   const GREEN = [77, 191, 89];
   const SOOT = [46, 40, 38];
+  const AMMONIA = [205, 196, 92];
 
   const canvas = document.getElementById("rock");
   const header = document.querySelector(".top");
@@ -226,7 +233,7 @@
   function drawRock() {
     const cells = view("cells", 2);
     const rock = view("rock", 2);
-    const air = view("air", 1);
+    const air = view("air", 2);
     const soil = view("soil", 2);
     const data = rockImage.data;
     // Over another layer the lichens are let through, so that both can be read
@@ -248,7 +255,9 @@
           const shade = (0.82 + 0.18 * cells[i * 2 + 1]) * (atEdge(cells, x, y) ? 0.8 : 1);
           color = mix(color, [lichen[0] * shade, lichen[1] * shade, lichen[2] * shade], opacity);
         }
-        color = mix(color, SOOT, 0.6 * Math.sqrt(air[i]));
+        // Smoke darkens the rock, and ammonia lies over it as a yellow haze
+        color = mix(color, SOOT, 0.6 * Math.sqrt(air[i * 2]));
+        color = mix(color, AMMONIA, 0.3 * Math.sqrt(air[i * 2 + 1]));
         const lit = relief[i];
         data[p] = clamp(color[0] * lit, 0, 255);
         data[p + 1] = clamp(color[1] * lit, 0, 255);
@@ -283,6 +292,27 @@
         ctx.arc(w.x + Math.sin(rise * 5 + puff + p) * 5 * rise, w.y - rise * 34, 3 + rise * 9, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  // A farm is a barn: a red wall under a dark roof
+  function drawFarms() {
+    const farms = view("farms", 2);
+    for (let p = 0; p < farms.length; p += 2) {
+      const w = gridToWorld(farms[p], farms[p + 1]);
+      ctx.fillStyle = "rgba(16, 14, 13, 0.85)";
+      ctx.fillRect(w.x - 7, w.y - 4, 14, 11);
+      ctx.fillStyle = "#b5503c";
+      ctx.fillRect(w.x - 5.5, w.y - 2.5, 11, 8);
+      ctx.fillStyle = "#2b221c";
+      ctx.beginPath();
+      ctx.moveTo(w.x - 8.5, w.y - 2.5);
+      ctx.lineTo(w.x, w.y - 10);
+      ctx.lineTo(w.x + 8.5, w.y - 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f4e4c8";
+      ctx.fillRect(w.x - 1.5, w.y + 1, 3, 4.5);
     }
   }
 
@@ -345,6 +375,7 @@
     drawGround();
     drawRock();
     drawSmoke(now);
+    drawFarms();
     drawMarks();
     if (frame % 8 === 0) updateHud();
     requestAnimationFrame(tick);
@@ -373,12 +404,35 @@
     hint.textContent = here < 0 ? "Only the rock will do." : "That spot is taken. A fragment needs bare rock.";
   }
 
+  // A tap on a smoke or a farm takes it away again, and what it gave off with it
+  function putOut(g) {
+    const what = engine.lichen_put_out(g.x, g.y);
+    if (what === 0) return false;
+    marks.push({ x: g.x, y: g.y, life: 1, color: [243, 234, 215] });
+    hint.textContent =
+      what === 1
+        ? "The smoke is out and the air is clean. Watch who comes back, and in what order."
+        : "The farm is gone, and its ammonia with it. The beard and the jelly can come back.";
+    return true;
+  }
+
   function smoke(g) {
+    if (putOut(g)) return;
     if (engine.lichen_smoke(g.x, g.y)) {
       marks.push({ x: g.x, y: g.y, life: 1, color: [190, 184, 176] });
       hint.textContent = "Smoke. The jelly and the beard will not stand it; the crust will.";
     } else {
-      hint.textContent = "That is smoke enough. It clears when the rock is bare again.";
+      hint.textContent = "That is smoke enough. Tap a smoke to put it out.";
+    }
+  }
+
+  function farm(g) {
+    if (putOut(g)) return;
+    if (engine.lichen_farm(g.x, g.y)) {
+      marks.push({ x: g.x, y: g.y, life: 1, color: AMMONIA });
+      hint.textContent = "A farm. Its ammonia feeds the rosette; the beard and the jelly sicken in it.";
+    } else {
+      hint.textContent = "That is farms enough. Tap a farm to take it away.";
     }
   }
 
@@ -388,7 +442,9 @@
       button.setAttribute("aria-pressed", String(button.dataset.pick === String(pick)));
     }
     if (pick === SMOKE) {
-      hint.textContent = "A tap now lets smoke rise. It dirties the air around it.";
+      hint.textContent = "A tap now lets smoke rise. Tap a smoke to put it out again.";
+    } else if (pick === FARM) {
+      hint.textContent = "A tap now puts a farm there, with ammonia in the air around it.";
     } else {
       hint.textContent = `A tap now sows ${LICHENS[pick].name}: ${LICHENS[pick].note}`;
     }
@@ -399,7 +455,7 @@
     button.type = "button";
     button.className = "pill pick";
     button.dataset.pick = String(key);
-    button.title = key === SMOKE ? "A tap lets smoke rise" : `A tap sows ${LICHENS[key].name}`;
+    button.title = SOURCES[key] ? SOURCES[key].title : `A tap sows ${LICHENS[key].name}`;
     const dot = document.createElement("i");
     dot.className = "dot";
     dot.style.background = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
@@ -430,7 +486,7 @@
       addPick(species, lichen.color, `${lichen.short} `).append(cover);
       covers.push(cover);
     });
-    addPick(SMOKE, [150, 144, 138], "smoke");
+    for (const source of [SMOKE, FARM]) addPick(source, SOURCES[source].color, source);
     choose(FIRST_PICK);
 
     canvas.addEventListener("pointerdown", (event) => {
@@ -438,6 +494,7 @@
       const p = canvasPoint(event);
       const g = worldToGrid(p.x, p.y);
       if (pick === SMOKE) smoke(g);
+      else if (pick === FARM) farm(g);
       else sow(g);
     });
 

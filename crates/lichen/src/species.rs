@@ -62,8 +62,12 @@ pub struct Species {
     pub reach: f32,
     /// How well it resists being grown over.
     pub hold: f32,
-    /// Pollution at which its photosynthesis stops.
+    /// Smoke at which its photosynthesis stops.
     pub tolerance: f32,
+    /// What ammonia in the air does to its photosynthesis: the share it gains
+    /// in air full of it, or loses if this is below 0. Lichens that gain are
+    /// called nitrophytes, those that lose acidophytes.
+    pub ammonia: f32,
     /// Cells a thallus needs before it sends anything out.
     pub maturity: u32,
     /// Fragments a mature thallus sends out per cell per year, or ten times
@@ -87,7 +91,7 @@ impl Species {
     }
 
     /// A slow crust that asks for little and stands sun, drought and dirty
-    /// air.
+    /// air of either kind.
     pub fn map_crust() -> Species {
         Species {
             name: "Map crust".into(),
@@ -105,14 +109,15 @@ impl Species {
             reach: 0.1,
             hold: 0.7,
             tolerance: 0.9,
+            ammonia: 0.0,
             maturity: 12,
             fecundity: 0.001,
             weathering: 0.03,
         }
     }
 
-    /// A leafy rosette: the quickest of the four on rock that holds water, and
-    /// the readiest to grow over a neighbour.
+    /// A leafy rosette: the quickest of the four on rock that holds water, the
+    /// readiest to grow over a neighbour, and the one that ammonia feeds.
     pub fn sun_rosette() -> Species {
         Species {
             name: "Sun rosette".into(),
@@ -130,6 +135,7 @@ impl Species {
             reach: 0.85,
             hold: 0.5,
             tolerance: 0.5,
+            ammonia: 1.0,
             maturity: 40,
             fecundity: 0.01,
             weathering: 0.015,
@@ -137,7 +143,7 @@ impl Species {
     }
 
     /// A beard that lives on dew more than on rain, on open rock, and dies in
-    /// dirty air.
+    /// dirty air, smoke and ammonia alike.
     pub fn old_beard() -> Species {
         Species {
             name: "Old beard".into(),
@@ -155,6 +161,7 @@ impl Species {
             reach: 0.6,
             hold: 0.85,
             tolerance: 0.25,
+            ammonia: -3.0,
             maturity: 30,
             fecundity: 0.015,
             weathering: 0.005,
@@ -162,7 +169,8 @@ impl Species {
     }
 
     /// A jelly lichen with a cyanobacterium, at home in the shade: it swells
-    /// in long rain, sleeps through dew, and leaves nitrogen behind.
+    /// in long rain, sleeps through dew, and leaves nitrogen behind. Dirty air
+    /// of either kind kills it first.
     pub fn rain_jelly() -> Species {
         Species {
             name: "Rain jelly".into(),
@@ -180,6 +188,7 @@ impl Species {
             reach: 0.3,
             hold: 0.2,
             tolerance: 0.15,
+            ammonia: -4.0,
             maturity: 30,
             fecundity: 0.015,
             weathering: 0.015,

@@ -10,6 +10,7 @@ use crate::surface::Surface;
 
 const CRUST: usize = 0;
 const ROSETTE: usize = 1;
+const BEARD: usize = 2;
 const JELLY: usize = 3;
 
 /// A spring day with this many three-hour showers, or dew if there are none.
@@ -55,7 +56,7 @@ fn a_dry_day_changes_nothing() {
         ..day(0)
     };
     for species in Species::defaults() {
-        let cell = carbon(&species, &dry, 0.5, 0.5, 0.0);
+        let cell = carbon(&species, &dry, 0.5, 0.5, 0.0, 0.0);
         assert_eq!((cell.gain, cell.loss, cell.wet_hours), (0.0, 0.0, 0.0));
     }
 
@@ -82,32 +83,60 @@ fn a_dry_day_changes_nothing() {
 #[test]
 fn dew_wakes_an_alga_but_not_a_cyanobacterium() {
     let dewy = day(0);
-    let rosette = carbon(&Species::sun_rosette(), &dewy, 0.5, 0.5, 0.0);
-    let jelly = carbon(&Species::rain_jelly(), &dewy, 0.5, 0.5, 0.0);
+    let rosette = carbon(&Species::sun_rosette(), &dewy, 0.5, 0.5, 0.0, 0.0);
+    let jelly = carbon(&Species::rain_jelly(), &dewy, 0.5, 0.5, 0.0, 0.0);
     assert!(rosette.wet_hours > 0.0 && rosette.gain > rosette.loss);
     assert_eq!(jelly.wet_hours, 0.0);
-    assert!(carbon(&Species::rain_jelly(), &day(1), 0.5, 0.5, 0.0).wet_hours > 3.0);
+    assert!(carbon(&Species::rain_jelly(), &day(1), 0.5, 0.5, 0.0, 0.0).wet_hours > 3.0);
 }
 
 #[test]
 fn sheltered_rock_stays_wet_longer() {
     let rosette = Species::sun_rosette();
-    let wet = |exposure, holding| carbon(&rosette, &day(1), exposure, holding, 0.0).wet_hours;
+    let wet = |exposure, holding| carbon(&rosette, &day(1), exposure, holding, 0.0, 0.0).wet_hours;
     assert!(wet(0.5, 0.8) > wet(0.5, 0.5));
     assert!(wet(0.5, 0.5) > wet(0.9, 0.5));
     // However many showers there are, a day has 24 hours.
-    assert!(carbon(&rosette, &day(9), 0.1, 1.0, 0.0).wet_hours <= 24.0);
+    assert!(carbon(&rosette, &day(9), 0.1, 1.0, 0.0, 0.0).wet_hours <= 24.0);
 }
 
 #[test]
 fn dirty_air_stops_photosynthesis_at_the_tolerance() {
     let rosette = Species::sun_rosette();
-    let clean = carbon(&rosette, &day(1), 0.5, 0.5, 0.0);
-    let half = carbon(&rosette, &day(1), 0.5, 0.5, rosette.tolerance / 2.0);
-    let over = carbon(&rosette, &day(1), 0.5, 0.5, rosette.tolerance);
+    let clean = carbon(&rosette, &day(1), 0.5, 0.5, 0.0, 0.0);
+    let half = carbon(&rosette, &day(1), 0.5, 0.5, rosette.tolerance / 2.0, 0.0);
+    let over = carbon(&rosette, &day(1), 0.5, 0.5, rosette.tolerance, 0.0);
     assert!((half.gain - clean.gain / 2.0).abs() < 1e-6);
     assert_eq!(over.gain, 0.0);
     assert_eq!(over.loss, clean.loss);
+}
+
+#[test]
+fn ammonia_feeds_a_rosette_and_stops_a_beard() {
+    let on = |species: &Species, ammonia: f32| carbon(species, &day(1), 0.5, 0.5, 0.0, ammonia);
+    let crust = Species::map_crust();
+    assert_eq!(on(&crust, 0.8).gain, on(&crust, 0.0).gain);
+
+    let rosette = Species::sun_rosette();
+    assert!(rosette.ammonia > 0.0);
+    let fed = on(&rosette, 0.5).gain / on(&rosette, 0.0).gain;
+    assert!((fed - (1.0 + 0.5 * rosette.ammonia)).abs() < 1e-5);
+
+    for harmed in [Species::old_beard(), Species::rain_jelly()] {
+        // A day with rain, for the jelly
+        let clean = on(&harmed, 0.0);
+        let stops = -1.0 / harmed.ammonia;
+        assert!(stops > 0.0 && stops < 1.0, "{}", harmed.name);
+        assert!((on(&harmed, stops / 2.0).gain - clean.gain / 2.0).abs() < 1e-5);
+        assert_eq!(on(&harmed, stops).gain, 0.0);
+        assert_eq!(on(&harmed, 1.0).gain, 0.0);
+        // It still burns what it burnt
+        assert_eq!(on(&harmed, 1.0).loss, clean.loss);
+    }
+
+    // Smoke takes its share of what ammonia leaves
+    let both = carbon(&rosette, &day(1), 0.5, 0.5, rosette.tolerance / 2.0, 0.5).gain;
+    assert!((both - on(&rosette, 0.5).gain / 2.0).abs() < 1e-5);
 }
 
 #[test]
@@ -117,7 +146,7 @@ fn every_default_species_has_rock_it_gains_on_and_rock_it_starves_on() {
     let sky = climate.years(20, &mut rng);
     for species in Species::defaults() {
         let year =
-            |exposure: f32, holding: f32| yearly(&species, &sky, exposure, holding, 0.0).net();
+            |exposure: f32, holding: f32| yearly(&species, &sky, exposure, holding, 0.0, 0.0).net();
         let sites = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0]
             .into_iter()
             .flat_map(|exposure| [0.2, 0.5, 0.8].map(|holding| year(exposure, holding)));
@@ -210,6 +239,32 @@ fn a_lichen_dies_where_the_air_is_too_dirty_for_it() {
     // What died is still there as soil.
     assert!(rock.soil[(8, 8)] > 0.0);
     assert_eq!(rock.species_at(8, 8), None);
+}
+
+#[test]
+fn a_farm_takes_the_beard_around_it_and_feeds_the_rosette() {
+    // The same rock with a farm in the middle of it and without
+    let grow = |farm: bool| {
+        let mut rng = StdRng::seed_from_u64(2);
+        let mut surface = good_rock(48);
+        if farm {
+            surface.manure(24.0, 24.0, 0.6, 4.0);
+        }
+        let mut rock = Community::new(closed(), surface);
+        let near = rock.plant(BEARD, 20, 24).unwrap();
+        let far = rock.plant(BEARD, 4, 44).unwrap();
+        let rosette = rock.plant(ROSETTE, 28, 24).unwrap();
+        rock.grow_years(15.0, &mut rng);
+        [near, far, rosette].map(|thallus| rock.thalli[thallus].cells)
+    };
+    let [near, far, rosette] = grow(true);
+    let [unharmed, _, unfed] = grow(false);
+    assert_eq!(near, 0);
+    assert!(far > 1 && unharmed > 1);
+    assert!(
+        rosette > unfed,
+        "{rosette} cells by the farm, {unfed} with none"
+    );
 }
 
 #[test]
@@ -472,9 +527,9 @@ fn forgetting_the_dead_changes_nothing_that_grows() {
 }
 
 #[test]
-fn a_map_becomes_ground_with_dirty_air_around_its_towns() {
+fn a_map_becomes_ground_with_dirty_air_around_its_towns_and_farms() {
     let tokyo = Map::tokyo();
-    let surface = Surface::from_map(&tokyo, 0.5, 8.0);
+    let surface = Surface::from_map(&tokyo, (0.5, 8.0), (0.4, 6.0));
     let size = surface.size();
     assert_eq!(size, tokyo.grid_size);
     for x in 0..size {
@@ -492,8 +547,30 @@ fn a_map_becomes_ground_with_dirty_air_around_its_towns() {
         "{cleanest} at the cleanest place on the map"
     );
 
+    // The farms leave ammonia and no smoke, the towns smoke and no ammonia
+    assert!(!tokyo.farms.is_empty());
+    for farm in &tokyo.farms {
+        let ammonia = surface.ammonia[(farm.x as usize, farm.y as usize)];
+        assert!(ammonia >= 0.3, "{ammonia} at {}", farm.name);
+    }
+    assert!(surface.ammonia[(home.x as usize, home.y as usize)] < 0.01);
+    let no_farms = Surface::from_map(&tokyo, (0.5, 8.0), (0.0, 6.0));
+    assert!(no_farms.ammonia.iter().all(|ammonia| *ammonia == 0.0));
+    assert_eq!(no_farms.pollution, surface.pollution);
+
     let mut one = Surface::plain(40);
     one.pollute(20.0, 20.0, 0.8, 5.0);
     assert!(one.pollution[(20, 20)] > one.pollution[(25, 20)]);
     assert!(one.pollution[(25, 20)] > one.pollution[(35, 20)]);
+    assert!(one.ammonia.iter().all(|ammonia| *ammonia == 0.0));
+
+    // A farm spreads the same way, and both go when the air is cleared
+    one.manure(10.0, 30.0, 0.8, 5.0);
+    assert_eq!(one.ammonia[(10, 30)], one.pollution[(20, 20)]);
+    assert!(one.ammonia[(10, 30)] > one.ammonia[(15, 30)]);
+    let rock = one.exposure.clone();
+    one.clear_air();
+    assert!(one.pollution.iter().all(|smoke| *smoke == 0.0));
+    assert!(one.ammonia.iter().all(|ammonia| *ammonia == 0.0));
+    assert_eq!(one.exposure, rock);
 }

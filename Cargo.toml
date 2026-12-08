@@ -22,6 +22,8 @@ members = [
     "ideas/lichen/dating",
     "ideas/lichen/partners",
     "ideas/lichen/soil",
+    "ideas/lichen/recovery",
+    "ideas/lichen/farms",
 ]
 default-members = ["crates/mycorust", "crates/mycelium"]
 

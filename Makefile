@@ -24,7 +24,7 @@ run-map:
 run-lichen:
 	cargo run --release -p mycorust -- --lichen
 
-# The same on the land of a map, where every town dirties the air
+# The same on the land of a map, where every town and farm dirties the air
 #   make run-lichen-map MAP=tokyo
 run-lichen-map:
 	cargo run --release -p mycorust -- --lichen $(MAP)
@@ -50,9 +50,9 @@ test:
 bench:
 	cargo run --release -p mycorust-mycelium --example bench
 
-# The six lichen experiments, one after the other (see IDEAS.md)
+# The eight lichen experiments, one after the other (see IDEAS.md)
 lichen-ideas:
-	for idea in wetdry territory air dating partners soil; do \
+	for idea in wetdry territory air dating partners soil recovery farms; do \
 		cargo run --release -p lichen-$$idea || exit 1; \
 	done
 

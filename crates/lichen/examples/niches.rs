@@ -29,7 +29,7 @@ fn main() {
         for holding in HOLDINGS {
             print!("  {holding:>18.1}");
             for exposure in EXPOSURES {
-                let net = yearly(&species, &sky, exposure, holding, 0.0).net();
+                let net = yearly(&species, &sky, exposure, holding, 0.0, 0.0).net();
                 print!("{net:>7.2}");
             }
             println!();

@@ -325,7 +325,7 @@ for (species, standing) in rock.config.species.iter().zip(&census.species) {
 | Piece | What it is for |
 | --- | --- |
 | `Community` / `Config` | The thalli on a surface: `step` (one day), `grow_years`, `plant`, `census`, and the grids `owner`, `reserve`, `soil`, `nitrogen`. The config holds the species, the climate, arrivals from elsewhere, how spores find partners, and losses |
-| `Surface` | The rock: `plain`, `boulder`, `from_map`, `pollute`, with the grids `rock`, `exposure`, `holding`, `pollution` |
+| `Surface` | The rock: `plain`, `boulder`, `from_map`, `pollute` (smoke), `manure` (ammonia), `clear_air`, with the grids `rock`, `exposure`, `holding`, `pollution`, `ammonia` |
 | `Climate` / `Day` | Showers a year and how long each lasts, dewy nights, temperature, and whether the rain leans to winter |
 | `Species` | The numbers a lichen lives by. `Species::defaults()` gives the four invented ones |
 | `carbon` / `yearly` | What a day, or an average year, leaves one cell on given rock, without growing anything |
@@ -339,10 +339,12 @@ for (species, standing) in rock.config.species.iter().zip(&census.species) {
 | L4 | Dating a surface | `lichen-dating` | A growth curve from surfaces of known age, used to date others, and how wrong it goes |
 | L5 | Finding a partner | `lichen-partners` | Fragments against spores on open rock and across a gap of bare ground |
 | L6 | From rock to soil | `lichen-soil` | Lichens make soil of a bare boulder, then a mycelium is planted in it |
+| L7 | Coming back to cleaner air | `lichen-recovery` | Smoke builds up over a boulder until it is bare and then clears, fast or slowly: when each lichen is back, and in what order |
+| L8 | Farms read from lichens | `lichen-farms` | The lichens together on a map with farms and without them, with the towns' air clean and smoky: who holds the land at each distance from a farm |
 
 ```bash
-cargo run --release -p lichen-wetdry     # each takes a few seconds
-make lichen-ideas                        # all six
+cargo run --release -p lichen-wetdry     # most take a few seconds, the last two about a minute
+make lichen-ideas                        # all eight
 ```
 
 The same warning as above, and more: the lichens are invented, the constants were chosen by hand, and nothing is fitted. A result here says what the model's rules lead to. Whether real lichens do the same is what the papers named with each idea are for (full references in [`web/how-it-works.html`](web/how-it-works.html)).
@@ -488,6 +490,75 @@ A boulder is given to the lichens for a number of years. Then its soil and nitro
 Food and nitrogen are what an average cell holds. On bare rock the mycelium lives about a thousand steps on the energy it was planted with, so that is the zero of the last column. Two centuries of lichens keep it alive ten times as long, and the same two centuries without the Rain jelly, the only one that fixes nitrogen, a third as long. That is less than on the boulder of 100 years, which has half the food: food without nitrogen does not go far.
 
 How much soil a year of lichen makes, and how much food for a fungus a unit of that soil is, are both plain guesses (`weathering` in `Species`, `FOOD_IN_SOIL` in the idea). The order of the rows is the result, not the numbers in them.
+
+### L7. Coming back to cleaner air
+
+Sulphur dioxide had left the middle of London with very few lichens, and when the air was cleaned they began to come back (Rose & Hawksworth, 1981). Hawksworth & McManus (1989) went to 50 sites in north-west London in 1988 to see what had changed since 1980, while the sulphur dioxide of an average winter fell from about 130 μg m⁻³ to between 29 and 55. They found 49 species on trees and wood, 25 of them not recorded within 16 km of the centre in the twentieth century. The lichens had not come back in the order of the 1970 scale, though: species that stand a middling amount of sulphur dioxide had not reached central London, while more sensitive ones were already in its parks. They called this zone skipping, and put it down to how fast the air had cleared.
+
+Here the four lichens settle a boulder for 150 years in clean air. Smoke then builds up, to 0.2 over 100 years and on to 0.8 over 30, more than any of them lives in, stays for 30 years and clears, while fragments and spores keep arriving from elsewhere. A lichen counts as there while it covers half a percent of the rock. For each one the program works out the most smoke it can live in somewhere on that rock, and notes the year the air was that clean again and the year the lichen was back. Means over 8 boulders:
+
+```bash
+cargo run --release -p lichen-recovery        # 8 boulders, about a minute
+cargo run --release -p lichen-recovery -- 3
+```
+
+| Before the smoke cleared | Settled bare rock | Can live in smoke of | There on | Gone at smoke of |
+| --- | ---: | ---: | ---: | ---: |
+| Map crust | year 20 | 0.55 | 8 of 8 | 0.80 |
+| Sun rosette | year 23 | 0.15 | 8 of 8 | 0.09 |
+| Old beard | year 38 | 0.07 | 6 of 8 | 0.07 |
+| Rain jelly | year 26 | 0.05 | 8 of 8 | 0.05 |
+
+| The smoke clears over 10 years | Back on | Air fit again | Back | Late by |
+| --- | ---: | ---: | ---: | ---: |
+| Map crust | 8 of 8 | year 4 | year 19 | 16 years |
+| Sun rosette | 8 of 8 | year 8 | year 39 | 30 years |
+| Old beard | 7 of 8 | year 10 | year 81 | 71 years |
+| Rain jelly | 8 of 8 | year 10 | year 34 | 24 years |
+
+| The smoke clears over 150 years | Back on | Air fit again | Back | Late by |
+| --- | ---: | ---: | ---: | ---: |
+| Map crust | 8 of 8 | year 48 | year 93 | 45 years |
+| Sun rosette | 6 of 8 | year 122 | year 169 | 48 years |
+| Old beard | 0 of 8 | year 138 | never | |
+| Rain jelly | 8 of 8 | year 140 | year 170 | 30 years |
+
+Both things the survey found happen here. Every lichen is back long after the air would let it, since it has to arrive and then grow before it covers enough rock to be found. And the order is not that of the smoke they stand, which would be crust, rosette, beard, jelly. After the fast clearing it is crust, jelly, rosette, beard, and on 6 of the 8 boulders some lichen is back before one that stands more smoke than it does.
+
+The model does not bear out the reason the paper gives. With the smoke clearing over 150 years the order is out of step on all 8 boulders, and the beard is not back on any of them in the 250 years watched. A beard is slow to return in any case, and in the decades it needs the crust takes the rock, which a beard cannot grow over (L2): on four of these boulders grown once more without the crust, the beard was back in strength on two. So here the order comes from how each lichen travels and grows and from who gets to the rock first, whether the air clears fast or slowly.
+
+Only the title of the 1981 paper was read for this; what the survey found is from the abstract of the 1989 one.
+
+### L8. Farms read from lichens
+
+Smoke is not the only dirty air. Livestock farms give off ammonia, and lichens split over it: some, the nitrophytes, do well in it, and others, the acidophytes, go. Van Herk (1999) describes how the lichens on oaks are counted in the Netherlands to map ammonia: how many nitrophytes grow on them is a useful measure of it, as long as dust, climate, exposure, the age of the tree and other pollutants are kept in mind. At remote sites across Europe several acidophytes become less likely to be found from very little nitrogen in the rain upwards (van Herk, Mathijssen-Spiekman & de Zwart, 2003).
+
+In the engine ammonia is a second thing in the air (`Surface::ammonia`, `Species::ammonia`). It adds to the photosynthesis of the Sun rosette, takes from that of the Old beard and the Rain jelly, and leaves the Map crust alone. A map file can have `farms:` on it. The four lichens are grown together on the land for 60 years, with the farms and without them, four times over each, and the land is counted in rings around the nearest farm: the share held by a lichen that ammonia feeds, and by one it harms. All of that is done twice, with the air of the towns clean and with their smoke in it.
+
+```bash
+cargo run --release -p lichen-farms                        # Tokyo, about a minute
+cargo run --release -p lichen-farms -- maps/island.yaml
+```
+
+On the Tokyo map, with three farms:
+
+| From a farm | Ammonia | Clean towns: fed, harmed | The same without farms | Smoking towns: fed, harmed | The same without farms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0–2 km | 0.47 | 100%, 0% | 43%, 57% | 100%, 0% | 98%, 2% |
+| 2–4 km | 0.33 | 100%, 0% | 45%, 55% | 100%, 0% | 91%, 7% |
+| 4–8 km | 0.19 | 100%, 0% | 54%, 46% | 100%, 0% | 92%, 7% |
+| 8–12 km | 0.10 | 100%, 0% | 51%, 49% | 97%, 0% | 89%, 4% |
+| 12–16 km | 0.04 | 96%, 4% | 56%, 44% | 85%, 0% | 76%, 3% |
+| 16–24 km | 0.01 | 79%, 21% | 49%, 51% | 69%, 2% | 65%, 3% |
+| over 24 km | 0.00 | 44%, 55% | 43%, 56% | 45%, 17% | 44%, 17% |
+
+While the towns keep their air clean, a farm can be read off the lichens: the rosette holds all the land for 12 km around it and the beard and the jelly none, where they share it about evenly without the farms. The program prints that as a map too, tenths of the land the rosette holds, and the farms stand in patches of 9s.
+
+With the towns smoking there is little left to read. The farms of this map stand where the smoke has already taken the beard and the jelly, so the rosette has nearly all of that land with a farm or without one. Counted by distance from the nearest town instead, the same land shows it: within 8 km of a town neither kind lives, and from 8 to 16 km out the rosette holds 48% and then 85% of the land while the other two hold next to none. A survey that counted only nitrophytes would see a farm there. This is the other pollutant the paper warns of, and the reason every map is grown without its farms as well.
+
+On `maps/island.yaml`, where the two farms stand further from the towns, the smoke hides less: within 8 km of a farm the rosette holds all the land with the farms and 65 to 76% of it without.
+
+What the model leaves out is most of it: how ammonia acts on a lichen, which here is one number added to or taken from its photosynthesis, and the trees the real lichens grow on. The strength and reach of a farm are invented, like those of a town. Asahi, Hokota and Omitama on the Tokyo map are real farming districts; how much livestock they keep was not looked up.
 
 ---
 

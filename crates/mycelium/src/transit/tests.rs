@@ -22,6 +22,7 @@ fn plain(size: usize, towns: &[(f32, f32)]) -> Scenario {
             })
             .collect(),
         home: 0,
+        farms: Vec::new(),
         water: Grid::new(size, false),
         relief: Grid::new(size, 0.0),
         rail: Vec::new(),
@@ -298,7 +299,7 @@ fn a_run_explores_then_thins_what_it_found() {
     assert_eq!(again.tubes, network.tubes);
 }
 
-/// A square of land in the sea with a lake, a hill, and three towns on it.
+/// A square of land in the sea with a lake, a hill, three towns and a farm on it.
 const DRAWN: &str = "
 name: square
 km_per_cell: 2.0
@@ -309,6 +310,8 @@ towns:
   - {name: North, lat: 0.3, lon: 10.0}
   - {name: West, lat: 0.0, lon: 9.7}
   - {name: East, lat: 0.0, lon: 10.3}
+farms:
+  - {name: Dairy, lat: -0.2, lon: 10.2}
 coast: [[9.6, 0.4], [10.4, 0.4], [10.4, -0.4], [9.6, -0.4]]
 lakes:
   - [[9.95, 0.05], [10.05, 0.05], [10.05, -0.05], [9.95, -0.05]]
@@ -335,6 +338,10 @@ fn a_map_can_be_drawn_in_degrees() {
     assert!((north.x - 30.0).abs() < 0.01 && (north.y - 13.4).abs() < 0.1);
     assert!((west.x - 13.3).abs() < 0.1 && (west.y - 30.0).abs() < 0.01);
     assert!((east.x - 46.7).abs() < 0.1 && (east.y - 30.0).abs() < 0.01);
+    // A farm is placed the way a town is
+    let dairy = &map.farms[0];
+    assert_eq!((map.farms.len(), dairy.name.as_str()), (1, "Dairy"));
+    assert!((dairy.x - 41.1).abs() < 0.1 && (dairy.y - 41.1).abs() < 0.1);
 
     // Sea round the square, the lake in its middle, the hill to the south
     assert!(map.water[(2, 2)] && map.water[(57, 30)] && map.water[(30, 30)]);
@@ -399,6 +406,11 @@ fn a_scenario_survives_being_written_down() {
         assert_eq!(a.name, b.name);
         assert!((a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01);
     }
+    assert_eq!(copy.farms.len(), 3);
+    for (a, b) in copy.farms.iter().zip(&tokyo.farms) {
+        assert_eq!(a.name, b.name);
+        assert!((a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01);
+    }
     // Heights are written in tenths, and only those of the land
     for x in 0..200 {
         for y in 0..200 {
@@ -440,6 +452,9 @@ fn bad_maps_are_refused() {
         (format!("{head}{two}  - {{name: C, x: 11, y: 11}}\n"), "A and C"),
         (format!("{head}{two}  - {{name: C, x: 20}}\n"), "C needs"),
         (format!("{head}{two}  - {{name: C, lat: 1, lon: 2}}\n"), "no center"),
+        (format!("{head}{two}farms:\n  - {{name: F, x: 40, y: 10}}\n"), "the farm F is off the map"),
+        (format!("{head}{two}farms:\n  - {{name: F, x: 20}}\n"), "F needs"),
+        (format!("{head}{two}farms:\n  - {{name: F, x: 20, y: 20, cows: 90}}\n"), "cows"),
         (format!("{head}{two}home: C\n"), "no town called C"),
         (format!("{head}{two}rail: [[A, C]]\n"), "no town called C"),
         (format!("{head}{two}rail: [[A, A]]\n"), "A to itself"),
@@ -466,8 +481,12 @@ fn bad_maps_are_refused() {
             .to_string();
         assert!(error.contains(reason), "{reason:?} is not in {error:?}");
     }
-    // The same map, put right
-    assert!(Scenario::from_yaml(&format!("{head}{two}")).is_ok());
+    // The same map, put right: it needs no farms, and may have one beside a town
+    let right = Scenario::from_yaml(&format!("{head}{two}")).unwrap();
+    assert!(right.farms.is_empty());
+    let farm = "farms:\n  - {name: F, x: 11, y: 11}\n";
+    let farmed = Scenario::from_yaml(&format!("{head}{two}{farm}")).unwrap();
+    assert_eq!(farmed.farms[0].name, "F");
 
     let error = Scenario::open("atlantis").unwrap_err().to_string();
     assert!(

@@ -237,6 +237,7 @@ impl Community {
         let exposure = self.surface.exposure.as_slice();
         let holding = self.surface.holding.as_slice();
         let pollution = self.surface.pollution.as_slice();
+        let ammonia = self.surface.ammonia.as_slice();
         let mut starved = Vec::new();
         for at in 0..exposure.len() {
             let kind = self.kind.as_slice()[at];
@@ -244,7 +245,8 @@ impl Community {
                 continue;
             }
             let species = &self.config.species[kind as usize - 1];
-            let day = rates[kind as usize - 1].carbon(exposure[at], holding[at], pollution[at]);
+            let air = (pollution[at], ammonia[at]);
+            let day = rates[kind as usize - 1].carbon(exposure[at], holding[at], air.0, air.1);
             let saved = &mut self.reserve.as_mut_slice()[at];
             *saved = (*saved + day.net()).min(CAPACITY);
             if *saved < -ENDURANCE {

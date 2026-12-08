@@ -25,6 +25,11 @@ const SHOWERS: (f32, f32) = (20.0, 600.0);
 const SMOKE: (f32, f32) = (0.6, 12.0);
 /// Places smoke may rise from at once.
 const MAX_SMOKE: usize = 6;
+/// The same for a farm and the ammonia it leaves in the air.
+const FARM: (f32, f32) = (0.6, 12.0);
+const MAX_FARMS: usize = 6;
+/// Cells from a smoke or a farm within which a tap is on it.
+const NEAR: f32 = 6.0;
 
 /// Thalli on record, the dead among them, above which the dead are forgotten.
 const FORGET_ABOVE: usize = 4096;
@@ -35,15 +40,16 @@ const OFF_THE_ROCK: f32 = -1.0;
 const BARE: f32 = 0.0;
 
 /// What the page draws. `lichen_render` refills what changes by the day; the
-/// rock is listed once and the air whenever smoke is added.
+/// rock is listed once and the air whenever a smoke or a farm comes or goes.
 #[derive(Default)]
 struct Frame {
     cells: Vec<f32>,  // what the cell is, the shade of its thallus (0 to 1)
     soil: Vec<f32>,   // soil, nitrogen
     census: Vec<f32>, // cover (0 to 1), thalli, width of the largest in cells; one per species
     rock: Vec<f32>,   // light and wind, water the rock holds; both 0 to 1
-    air: Vec<f32>,    // how dirty the air is, 0 to 1
+    air: Vec<f32>,    // smoke and ammonia in the air, both 0 to 1
     smoke: Vec<f32>,  // x, y of each place smoke rises from
+    farms: Vec<f32>,  // x, y of each farm
 }
 
 struct Garden {
@@ -112,12 +118,28 @@ impl Garden {
             community, frame, ..
         } = self;
         let size = community.size();
+        let surface = &community.surface;
         frame.air.clear();
         for y in 0..size {
             for x in 0..size {
-                frame.air.push(community.surface.pollution[(x, y)]);
+                frame
+                    .air
+                    .extend([surface.pollution[(x, y)], surface.ammonia[(x, y)]]);
             }
         }
+    }
+
+    /// The air made again from the smokes and farms that are left.
+    fn clear_air(&mut self) {
+        let surface = &mut self.community.surface;
+        surface.clear_air();
+        for at in self.frame.smoke.as_chunks::<2>().0 {
+            surface.pollute(at[0], at[1], SMOKE.0, SMOKE.1);
+        }
+        for at in self.frame.farms.as_chunks::<2>().0 {
+            surface.manure(at[0], at[1], FARM.0, FARM.1);
+        }
+        self.list_air();
     }
 
     fn step(&mut self, days: u32) {
@@ -226,8 +248,8 @@ pub extern "C" fn lichen_sow(species: u32, x: f32, y: f32) -> u32 {
     .unwrap_or(0)
 }
 
-/// Let smoke rise from a spot, for as long as the garden lasts. Returns 1 if
-/// it does: only so many places may smoke.
+/// Let smoke rise from a spot, until it is put out. Returns 1 if it does:
+/// only so many places may smoke.
 #[no_mangle]
 pub extern "C" fn lichen_smoke(x: f32, y: f32) -> u32 {
     with_garden(|g| {
@@ -238,6 +260,51 @@ pub extern "C" fn lichen_smoke(x: f32, y: f32) -> u32 {
         g.frame.smoke.extend([x, y]);
         g.list_air();
         1
+    })
+    .unwrap_or(0)
+}
+
+/// Put a farm on a spot, which leaves ammonia in the air around it until it
+/// is taken away. Returns 1 if it is there: only so many farms have room.
+#[no_mangle]
+pub extern "C" fn lichen_farm(x: f32, y: f32) -> u32 {
+    with_garden(|g| {
+        if g.cell(x, y).is_none() || g.frame.farms.len() / 2 >= MAX_FARMS {
+            return 0;
+        }
+        g.community.surface.manure(x, y, FARM.0, FARM.1);
+        g.frame.farms.extend([x, y]);
+        g.list_air();
+        1
+    })
+    .unwrap_or(0)
+}
+
+/// Put out the smoke or take away the farm nearest to a spot, if one is near
+/// it, and clean the air of what it gave off. Returns 1 for a smoke, 2 for a
+/// farm and 0 if nothing was near. What the air did to the lichens stays
+/// done.
+#[no_mangle]
+pub extern "C" fn lichen_put_out(x: f32, y: f32) -> u32 {
+    with_garden(|g| {
+        let nearest = |places: &[f32]| {
+            let away = |at: &[f32; 2]| (at[0] - x).hypot(at[1] - y);
+            let nearest = places.as_chunks::<2>().0.iter().map(away).enumerate();
+            nearest
+                .filter(|(_, away)| *away <= NEAR)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        };
+        let smoke = nearest(&g.frame.smoke);
+        let farm = nearest(&g.frame.farms);
+        let (places, index, kind) = match (smoke, farm) {
+            (Some(smoke), Some(farm)) if farm.1 < smoke.1 => (&mut g.frame.farms, farm.0, 2),
+            (Some(smoke), _) => (&mut g.frame.smoke, smoke.0, 1),
+            (None, Some(farm)) => (&mut g.frame.farms, farm.0, 2),
+            (None, None) => return 0,
+        };
+        places.drain(2 * index..2 * index + 2);
+        g.clear_air();
+        kind
     })
     .unwrap_or(0)
 }
@@ -254,8 +321,9 @@ buffers! {
     soil[2] => lichen_soil_ptr, lichen_soil_len;
     census[3] => lichen_census_ptr, lichen_census_len;
     rock[2] => lichen_rock_ptr, lichen_rock_len;
-    air[1] => lichen_air_ptr, lichen_air_len;
+    air[2] => lichen_air_ptr, lichen_air_len;
     smoke[2] => lichen_smoke_ptr, lichen_smoke_len;
+    farms[2] => lichen_farms_ptr, lichen_farms_len;
 }
 
 #[cfg(test)]
@@ -294,6 +362,8 @@ mod tests {
         lichen_render();
         assert_eq!(lichen_sow(0, 5.0, 5.0), 0);
         assert_eq!(lichen_smoke(5.0, 5.0), 0);
+        assert_eq!(lichen_farm(5.0, 5.0), 0);
+        assert_eq!(lichen_put_out(5.0, 5.0), 0);
         assert_eq!(lichen_grid_size(), 0);
         assert_eq!(lichen_species(), 0);
         assert_eq!(lichen_years(), 0.0);
@@ -313,6 +383,7 @@ mod tests {
         }
         assert_eq!(lichen_air_len() as usize, CELLS);
         assert_eq!(lichen_smoke_len(), 0);
+        assert_eq!(lichen_farms_len(), 0);
         assert!(!lichen_cells_ptr().is_null());
 
         frame(|f| {
@@ -324,6 +395,7 @@ mod tests {
             assert_eq!(kinds[(GRID / 2) * GRID + GRID / 2], BARE);
             assert_eq!(kinds[0], OFF_THE_ROCK);
             assert!(f.rock.iter().all(|value| (0.0..=1.0).contains(value)));
+            assert_eq!(f.air.len(), 2 * CELLS);
             assert!(f.air.iter().all(|&dirt| dirt == 0.0));
             assert!(f.soil.iter().all(|&soil| soil == 0.0));
             assert!(f.census.iter().all(|&count| count == 0.0));
@@ -417,7 +489,7 @@ mod tests {
         lichen_new(3);
         assert_eq!(lichen_smoke(100.5, 40.5), 1);
         assert_eq!(lichen_smoke_len(), 1);
-        let air = |x: usize, y: usize| frame(|f| f.air[y * GRID + x]);
+        let air = |x: usize, y: usize| frame(|f| f.air[2 * (y * GRID + x)]);
         assert!(air(100, 40) > 0.5);
         assert!(air(100, 40) > air(100, 55));
         assert!(air(100, 55) > air(40, 100));
@@ -425,6 +497,8 @@ mod tests {
             .air
             .iter()
             .all(|dirt| (0.0..=1.0).contains(dirt))));
+        // Smoke is not ammonia
+        assert_eq!(frame(|f| f.air[2 * (40 * GRID + 100) + 1]), 0.0);
 
         // Only so many places may smoke
         assert_eq!(lichen_smoke(f32::NAN, 40.0), 0);
@@ -454,6 +528,125 @@ mod tests {
         lichen_step(10 * 365);
         assert!(!alive(BEARD));
         assert!(alive(0));
+    }
+
+    #[test]
+    fn a_farm_leaves_ammonia_in_the_air_around_it() {
+        lichen_new(3);
+        assert_eq!(lichen_farm(100.5, 40.5), 1);
+        assert_eq!(lichen_farms_len(), 1);
+        assert_eq!(lichen_smoke_len(), 0);
+        let air = |x: usize, y: usize| frame(|f| f.air[2 * (y * GRID + x)..][..2].to_vec());
+        assert!(air(100, 40)[1] > 0.5);
+        assert!(air(100, 40)[1] > air(100, 55)[1]);
+        assert!(air(100, 55)[1] > air(40, 100)[1]);
+        // Ammonia is not smoke
+        assert_eq!(air(100, 40)[0], 0.0);
+
+        // Only so many farms have room
+        assert_eq!(lichen_farm(f32::NAN, 40.0), 0);
+        assert_eq!(lichen_farm(-3.0, 40.0), 0);
+        for _ in 0..20 {
+            lichen_farm(30.5, 90.5);
+        }
+        assert_eq!(lichen_farms_len() as usize, MAX_FARMS);
+        assert_eq!(frame(|f| f.farms[..2].to_vec()), [100.5, 40.5]);
+
+        lichen_new(3);
+        assert_eq!(lichen_farms_len(), 0);
+        assert_eq!(air(100, 40), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_farm_feeds_a_rosette_and_kills_a_beard() {
+        const ROSETTE: u32 = 1;
+        // The same rosette beside a farm and with none
+        let rosette = |farm: bool| {
+            lichen_new(9);
+            with_garden(|g| g.community.config.arrivals_per_year = 0.0);
+            if farm {
+                assert_eq!(lichen_farm(64.5, 64.5), 1);
+            }
+            assert_eq!(lichen_sow(ROSETTE, 66.5, 64.5), 1);
+            // Beards all around, since not every spot of a boulder suits one
+            for (x, y) in [(58.5, 64.5), (64.5, 58.5), (70.5, 64.5), (64.5, 70.5)] {
+                assert_eq!(lichen_sow(BEARD, x, y), 1);
+            }
+            lichen_step(10 * 365);
+            frame(|f| (f.census[ROSETTE as usize * 3], f.census[BEARD as usize * 3]))
+        };
+        let (fed, harmed) = rosette(true);
+        let (unfed, unharmed) = rosette(false);
+        assert!(
+            fed > unfed,
+            "{fed} of the rock with a farm, {unfed} with none"
+        );
+        assert_eq!(harmed, 0.0);
+        assert!(unharmed > 0.0);
+    }
+
+    #[test]
+    fn smoke_put_out_leaves_clean_air() {
+        lichen_new(3);
+        assert_eq!(lichen_smoke(100.5, 40.5), 1);
+        assert_eq!(lichen_smoke(40.5, 100.5), 1);
+        assert_eq!(lichen_farm(60.5, 60.5), 1);
+        let air = |x: usize, y: usize| frame(|f| f.air[2 * (y * GRID + x)..][..2].to_vec());
+        let before = air(40, 100);
+
+        // Nothing is near enough here
+        assert_eq!(lichen_put_out(80.5, 80.5), 0);
+        assert_eq!(lichen_put_out(f32::NAN, 40.0), 0);
+        assert_eq!(lichen_smoke_len(), 2);
+
+        // A tap beside the first smoke puts that one out and leaves the rest
+        assert_eq!(lichen_put_out(102.5, 41.5), 1);
+        assert_eq!(lichen_smoke_len(), 1);
+        assert_eq!(frame(|f| f.smoke.clone()), [40.5, 100.5]);
+        assert_eq!(lichen_farms_len(), 1);
+        assert!(air(100, 40)[0] < 0.01);
+        assert!(air(40, 100)[0] > 0.5);
+        assert!(air(40, 100)[0] < before[0]);
+        assert!(air(60, 60)[1] > 0.5);
+
+        // The farm goes the same way, and then the other smoke
+        assert_eq!(lichen_put_out(60.5, 60.5), 2);
+        assert_eq!(lichen_farms_len(), 0);
+        assert_eq!(lichen_put_out(40.5, 100.5), 1);
+        assert!(frame(|f| f.air.iter().all(|&dirt| dirt == 0.0)));
+
+        // And there is room for a smoke again
+        for _ in 0..20 {
+            lichen_smoke(30.5, 90.5);
+        }
+        assert_eq!(lichen_smoke_len() as usize, MAX_SMOKE);
+        assert_eq!(lichen_put_out(30.5, 90.5), 1);
+        assert_eq!(lichen_smoke(30.5, 90.5), 1);
+    }
+
+    #[test]
+    fn a_beard_comes_back_when_the_smoke_is_put_out() {
+        lichen_new(9);
+        let beards = || frame(|f| f.census[BEARD as usize * 3 + 1]);
+        let sow = || {
+            for (x, y) in [(58.5, 64.5), (64.5, 58.5), (70.5, 64.5), (64.5, 70.5)] {
+                assert_eq!(lichen_sow(BEARD, x, y), 1);
+            }
+        };
+        // Nothing but what is sown here
+        with_garden(|g| g.community.config.arrivals_per_year = 0.0);
+        assert_eq!(lichen_smoke(64.5, 64.5), 1);
+        sow();
+        lichen_step(10 * 365);
+        assert_eq!(beards(), 0.0);
+
+        // The air is clean at once, but a beard has to land again first
+        assert_eq!(lichen_put_out(64.5, 64.5), 1);
+        lichen_step(365);
+        assert_eq!(beards(), 0.0);
+        sow();
+        lichen_step(10 * 365);
+        assert!(beards() > 0.0);
     }
 
     #[test]

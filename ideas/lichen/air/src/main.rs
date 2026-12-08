@@ -48,7 +48,9 @@ fn main() {
         }
     };
     let mut rng = StdRng::seed_from_u64(SEED);
-    let surface = Surface::from_map(&map, STRENGTH, REACH);
+    // The smoke of the towns is what is read here: the farms of the map are
+    // left out, see lichen-farms for them.
+    let surface = Surface::from_map(&map, (STRENGTH, REACH), (0.0, REACH));
     let size = surface.size();
     let lichens = Config::default().species;
 

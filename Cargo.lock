@@ -609,7 +609,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "lichen-farms"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "mycorust-world",
+ "rand",
+]
+
+[[package]]
 name = "lichen-partners"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
+name = "lichen-recovery"
 version = "0.1.0"
 dependencies = [
  "mycorust-lichen",

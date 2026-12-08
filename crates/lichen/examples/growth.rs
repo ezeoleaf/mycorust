@@ -26,7 +26,7 @@ fn main() {
         "", "gain", "loss", "net"
     );
     for species in Species::defaults() {
-        let year = yearly(&species, &sky, ROCK.0, ROCK.1, 0.0);
+        let year = yearly(&species, &sky, ROCK.0, ROCK.1, 0.0, 0.0);
         let mut surface = Surface::plain(SIZE);
         surface.exposure.fill(ROCK.0);
         surface.holding.fill(ROCK.1);

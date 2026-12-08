@@ -4,7 +4,7 @@ A mycelium/hyphae growth simulation in Rust. Hyphae follow nutrient gradients, b
 
 The growth engine lives in **`mycorust-mycelium`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps both engines for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/mycelium/`** — see [IDEAS.md](IDEAS.md).
 
-A second engine, **`mycorust-lichen`**, grows [lichens](#lichens) on rock: slow crusts, leafy rosettes, beards and jelly lichens that live by the shower, compete for the rock, and die in dirty air. Its experiments live in **`ideas/lichen/`**. Both engines stand on **`mycorust-world`**: the grid, the seasons and weather, and the map files.
+A second engine, **`mycorust-lichen`**, grows [lichens](#lichens) on rock: slow crusts, leafy rosettes, beards and jelly lichens that live by the shower, compete for the rock, die in dirty air, and come back, late, when it clears. Its experiments live in **`ideas/lichen/`**. Both engines stand on **`mycorust-world`**: the grid, the seasons and weather, and the map files.
 
 **Three ways to play:**
 - **UI Mode**: Interactive visualization using Macroquad (default)
@@ -25,7 +25,7 @@ python3 -m http.server 8765
 Open http://localhost:8765 and pick a garden:
 
 - **The mycelium garden** (`mycelium.html`) — a spore lands and the mycelium starts growing. Tap to feed it crumbs.
-- **The lichen garden** (`lichen.html`) — four lichens settle a bare boulder, ten years a second. Tap to sow fragments or to let smoke rise, and make it rain more or less.
+- **The lichen garden** (`lichen.html`) — four lichens settle a bare boulder, ten years a second. Tap to sow fragments, to let smoke rise or to set down a farm, tap those again to take them away, and make it rain more or less.
 
 Add `?seed=42` to either to grow the same garden again. Pushing to `main` builds the engines and deploys the site with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
 
@@ -121,7 +121,7 @@ make run-map MAP=maps/island.png
 The Tokyo map is a file like any other ([`maps/tokyo.yaml`](maps/tokyo.yaml)), and the same run works on a map of your own. There are two ways to make one:
 
 - **Paint it.** In a picture, blue is water, a red dot is a town (the largest dot is where the mycelium starts), green and light colours are level ground, and anything else is high ground, the higher the darker. Colours are read by what they look like, so a screenshot of a map with red dots painted on it works too. [`maps/island.png`](maps/island.png) is an example.
-- **Write it.** A map file is YAML: the towns, optional rail links to compare with, and the terrain either cell by cell (rows of `~`, `.`, `1`–`9`, `^`) or as shapes in degrees (a coastline, lakes, round hills), which is how Tokyo is drawn.
+- **Write it.** A map file is YAML: the towns, optional rail links to compare with, optional farms for the lichens, and the terrain either cell by cell (rows of `~`, `.`, `1`–`9`, `^`) or as shapes in degrees (a coastline, lakes, round hills), which is how Tokyo is drawn.
 
 A picture has no names in it, so its towns are numbered. `--save-map` turns the picture into a map file to name them in, add railways, and set the scale:
 
@@ -147,18 +147,18 @@ A lichen is a fungus that keeps an alga or a cyanobacterium inside it and lives 
 - **Growth is at the edge.** Cells of one thallus pass savings to their neighbours, and a cell that has saved the price of a cell takes the bare rock beside it. A cell deep in debt dies and leaves a little soil.
 - **Lichens meet.** Two thalli of one kind grow together into one. Two of different kinds either stop at a line neither crosses, or one grows over the other.
 - **They travel.** A grown thallus sends out fragments, which fall close by with both partners in them, or spores, which go anywhere but have to find the partner where they land. A few arrive from elsewhere each year.
-- **Dirty air** takes away photosynthesis, at a different level for each lichen.
+- **Dirty air** comes in two kinds. Smoke takes away photosynthesis, at a different level for each lichen. Ammonia, the air around a livestock farm, adds to the photosynthesis of some lichens and takes from that of others.
 
 Four invented lichens come with it, one for each way of living the engine tells apart:
 
 | Lichen | Shape and partner | How it lives |
 |--------|-------------------|--------------|
 | Map crust | A crust with a green alga, travelling as spores | Slow, asks for little, and stands sun, drought and dirty air |
-| Sun rosette | Leafy, with a green alga, travelling as fragments | The quickest on rock that holds water, and the readiest to grow over a neighbour |
-| Old beard | A small beard with a green alga, travelling as fragments | Lives on dew more than on rain, on open rock, and dies in dirty air |
-| Rain jelly | A jelly lichen with a cyanobacterium, travelling as fragments | At home in the shade and in long rain, sleeps through dew, and leaves nitrogen behind |
+| Sun rosette | Leafy, with a green alga, travelling as fragments | The quickest on rock that holds water, the readiest to grow over a neighbour, and the one that ammonia feeds |
+| Old beard | A small beard with a green alga, travelling as fragments | Lives on dew more than on rain, on open rock, and dies in dirty air, smoke and ammonia alike |
+| Rain jelly | A jelly lichen with a cyanobacterium, travelling as fragments | At home in the shade and in long rain, sleeps through dew, and leaves nitrogen behind. Dirty air of either kind kills it first |
 
-On a **boulder** the window shows one side in the sun and one in the shade, smooth rock and rough, and cracks that stay wet, and each lichen ends up where it does best. On a **map** the water is left out and every town dirties the air around it, so the crust is alone near the towns and the others appear with distance. A cell there stands for a place and not a patch of rock, so cells do not feed each other: read where each lichen lives, not how fast it grew.
+On a **boulder** the window shows one side in the sun and one in the shade, smooth rock and rough, and cracks that stay wet, and each lichen ends up where it does best. On a **map** the water is left out, every town leaves smoke in the air around it and every farm ammonia, so the crust is alone near the towns, the others appear with distance, and around a farm the rosette is the one that gains. A cell there stands for a place and not a patch of rock, so cells do not feed each other: read where each lichen lives, not how fast it grew.
 
 | Key | Action |
 |-----|--------|
@@ -166,15 +166,17 @@ On a **boulder** the window shows one side in the sun and one in the shade, smoo
 | Up / Down | More / fewer showers a year |
 | Shift+Right / Shift+Left | Faster / slower (about ten years a second at normal speed) |
 | S | Losses on and off: now and then a whole thallus is scraped off by rockfall or a snail |
-| 1–5 | What is drawn under the lichens: the rock, light and wind, the water the rock holds, dirty air, soil |
+| A | On a map: the smoke of the towns off and on. The lichens stay as they are, and come back in their own time |
+| F | On a map: the ammonia of the farms off and on |
+| 1–5 | What is drawn under the lichens: the rock, light and wind, the water the rock holds, smoke (red) and ammonia (green), soil |
 | H | Hide or show the lichens |
-| L | Town names, on a map |
+| L | Names of the towns and farms, on a map |
 | R | Bare rock again: a new boulder, or the same map |
 | P | Screenshot |
 
 The panel counts, for each lichen, the share of the rock it covers, its thalli, and the width of its largest, and the soil and nitrogen the lichens have made. `--seed` and `--warmup` work as elsewhere, with a warm-up counted in days (`--warmup 36500` opens the window on a boulder a hundred years old).
 
-Six experiments use the engine without a window: what the timing of rain does to a lichen, who wins where two meet, an air-quality map read from which lichens live where, dating a surface by its largest crust, how a spore finds its partner, and a mycelium moving into the soil lichens made of bare rock. Run them with `cargo run --release -p lichen-wetdry` (`-territory`, `-air`, `-dating`, `-partners`, `-soil`), or all of them with `make lichen-ideas`; [IDEAS.md](IDEAS.md#lichen-experiments) has what each one found. From code it is `mycorust_lichen` (`Community`, `Config`, `Surface`, `Climate`, `Species`).
+Eight experiments use the engine without a window: what the timing of rain does to a lichen, who wins where two meet, an air-quality map read from which lichens live where, dating a surface by its largest crust, how a spore finds its partner, a mycelium moving into the soil lichens made of bare rock, lichens coming back when the smoke clears, and the farms of a map read from the lichens around them. Run them with `cargo run --release -p lichen-wetdry` (`-territory`, `-air`, `-dating`, `-partners`, `-soil`, `-recovery`, `-farms`), or all of them with `make lichen-ideas`; [IDEAS.md](IDEAS.md#lichen-experiments) has what each one found. From code it is `mycorust_lichen` (`Community`, `Config`, `Surface`, `Climate`, `Species`).
 
 **What is approximate:** everything. The four lichens are invented and are not real species. Their numbers were chosen by hand so that the growth forms keep the order they have in the field (crusts slow and tough, leafy lichens quick and thirsty, cyanobacterial lichens needing liquid water), and nothing is fitted to measurements. A cell has no fixed size and a year of growth is not calibrated to millimetres. Read it as a toy model to experiment with, as with the mycelium.
 
@@ -859,7 +861,7 @@ cargo test --workspace -- --nocapture
 - **Species, Graph, Grid**: Species stay separate, the recorded graph covers the whole mycelium, flat grids index correctly
 - **API**: `include` parsing, the slim default state and the origin check (in `crates/mycorust`)
 - **Web engines**: the `myco_*` and `lichen_*` exports the gardens use, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
-- **Lichens**: a day's carbon (a dry day changes nothing, dew wakes an alga but not a cyanobacterium, sheltered rock stays wet longer), growth at the edge, fusion and overgrowth, spores and their partners, dirty air, nitrogen, the census, maps, and that the same seed grows the same boulder (in `crates/lichen`)
+- **Lichens**: a day's carbon (a dry day changes nothing, dew wakes an alga but not a cyanobacterium, sheltered rock stays wet longer), growth at the edge, fusion and overgrowth, spores and their partners, smoke and ammonia, nitrogen, the census, maps with their towns and farms, and that the same seed grows the same boulder (in `crates/lichen`)
 
 ### Notes
 
@@ -913,7 +915,7 @@ The simulation is a Cargo workspace:
 - **`carbon.rs`** — what one day does to one cell of lichen
 - **`sky.rs`** — `Climate` and `Day`: showers and dew by the day
 - **`species.rs`** — `Species` and the four invented lichens
-- **`surface.rs`** — `Surface`: a boulder, or the land of a map with its towns' dirty air
+- **`surface.rs`** — `Surface`: a boulder, or the land of a map with the smoke of its towns and the ammonia of its farms
 - **`examples/`** — `growth`, `niches` and `garden`, three small programs that print what the engine does
 
 #### App (`mycorust`)

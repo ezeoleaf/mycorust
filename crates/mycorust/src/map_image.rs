@@ -200,6 +200,7 @@ pub fn scenario_from_image(image: &RgbaImage, name: &str, size: usize) -> Result
         km_per_cell: 1.0,
         towns,
         home,
+        farms: Vec::new(),
         water,
         relief,
         rail: Vec::new(),

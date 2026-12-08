@@ -56,6 +56,7 @@ pub(crate) struct Rates {
     soaked: f32,
     light_saturation: f32,
     tolerance: f32,
+    ammonia: f32,
     dryness: f32,
     lit: f32,
     showers: f32,
@@ -82,6 +83,7 @@ impl Rates {
             soaked: species.soaked,
             light_saturation: species.light_saturation,
             tolerance: species.tolerance,
+            ammonia: species.ammonia,
             dryness: (1.0 + warmth / RANGE).clamp(0.25, 2.5),
             lit: day.daylight / HOURS,
             showers: day.showers as f32,
@@ -91,9 +93,9 @@ impl Rates {
         }
     }
 
-    /// The day of a cell on rock this exposed, this good at holding water and
-    /// this polluted.
-    pub fn carbon(&self, exposure: f32, holding: f32, pollution: f32) -> Carbon {
+    /// The day of a cell on rock this exposed and this good at holding water,
+    /// in air with this much smoke and ammonia.
+    pub fn carbon(&self, exposure: f32, holding: f32, pollution: f32, ammonia: f32) -> Carbon {
         let evaporation = (STILL_AIR + exposure) * self.dryness;
         let shelter = (BARE_FACE + holding) / evaporation;
         // Showers close together run into one another: the lichen never dries
@@ -108,20 +110,29 @@ impl Rates {
 
         let light = (exposure / self.light_saturation).min(1.0);
         let clean = (1.0 - pollution / self.tolerance).max(0.0);
+        let fed = (1.0 + self.ammonia * ammonia).max(0.0);
         let working = self.lit * (damp + self.soaked * soaked) + DEW_IN_LIGHT * dew_wet;
         let wet_hours = rain_wet + dew_wet;
         Carbon {
-            gain: self.fix * light * clean * working,
+            gain: self.fix * light * clean * fed * working,
             loss: self.burn * wet_hours + self.rewet * self.showers * merged,
             wet_hours,
         }
     }
 }
 
-/// What a day does to one cell of a species on rock this exposed, this good
-/// at holding water and this polluted, each from 0 to 1.
-pub fn carbon(species: &Species, day: &Day, exposure: f32, holding: f32, pollution: f32) -> Carbon {
-    Rates::new(species, day).carbon(exposure, holding, pollution)
+/// What a day does to one cell of a species on rock this exposed and this
+/// good at holding water, in air with this much smoke and ammonia, each from
+/// 0 to 1.
+pub fn carbon(
+    species: &Species,
+    day: &Day,
+    exposure: f32,
+    holding: f32,
+    pollution: f32,
+    ammonia: f32,
+) -> Carbon {
+    Rates::new(species, day).carbon(exposure, holding, pollution, ammonia)
 }
 
 /// What an average year of the given days does to such a cell.
@@ -131,10 +142,11 @@ pub fn yearly(
     exposure: f32,
     holding: f32,
     pollution: f32,
+    ammonia: f32,
 ) -> Carbon {
     let mut year = Carbon::default();
     for day in sky {
-        let cell = carbon(species, day, exposure, holding, pollution);
+        let cell = carbon(species, day, exposure, holding, pollution, ammonia);
         year.gain += cell.gain;
         year.loss += cell.loss;
         year.wet_hours += cell.wet_hours;

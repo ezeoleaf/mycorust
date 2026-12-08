@@ -1,0 +1,11 @@
+[package]
+name = "lichen-recovery"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Smoke builds up and clears again, and the lichens come back late and out of order"
+
+[dependencies]
+mycorust-lichen.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

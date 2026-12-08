@@ -23,8 +23,12 @@ pub struct Surface {
     pub exposure: Grid<f32>,
     /// How well the rock keeps water: cracks and hollows stay wet longest.
     pub holding: Grid<f32>,
-    /// How dirty the air is.
+    /// How much smoke is in the air: sulphur dioxide, which no lichen gains
+    /// from.
     pub pollution: Grid<f32>,
+    /// How much ammonia is in the air, as around a farm: it feeds some lichens
+    /// and harms others.
+    pub ammonia: Grid<f32>,
 }
 
 impl Surface {
@@ -35,6 +39,7 @@ impl Surface {
             exposure: Grid::new(size, ORDINARY),
             holding: Grid::new(size, ORDINARY),
             pollution: Grid::new(size, 0.0),
+            ammonia: Grid::new(size, 0.0),
         }
     }
 
@@ -68,10 +73,11 @@ impl Surface {
 
     /// The land of a map, with a cell standing for a place and not a patch of
     /// rock: the water is left out, the ground is good enough for every
-    /// default lichen and a little more exposed in the mountains, and every
-    /// town dirties the air around it. See [`Surface::pollute`] for `strength`
-    /// and `reach`.
-    pub fn from_map(map: &Map, strength: f32, reach: f32) -> Self {
+    /// default lichen and a little more exposed in the mountains, every town
+    /// dirties the air around it and every farm leaves ammonia in it. `towns`
+    /// and `farms` are the strength and the reach of one of each, see
+    /// [`Surface::pollute`].
+    pub fn from_map(map: &Map, towns: (f32, f32), farms: (f32, f32)) -> Self {
         let size = map.grid_size;
         let mut surface = Self::plain(size);
         for x in 0..size {
@@ -83,25 +89,32 @@ impl Surface {
             }
         }
         for town in &map.towns {
-            surface.pollute(town.x, town.y, strength, reach);
+            surface.pollute(town.x, town.y, towns.0, towns.1);
+        }
+        for farm in &map.farms {
+            surface.manure(farm.x, farm.y, farms.0, farms.1);
         }
         surface
     }
 
-    /// Adds a source of pollution: `strength` at the source, falling to about
-    /// a third of that every `reach` cells. Sources add up the way haze does,
+    /// Adds a source of smoke: `strength` at the source, falling to about a
+    /// third of that every `reach` cells. Sources add up the way haze does,
     /// never past 1.
     pub fn pollute(&mut self, x: f32, y: f32, strength: f32, reach: f32) {
-        let size = self.size();
-        let strength = strength.clamp(0.0, 1.0);
-        for cx in 0..size {
-            for cy in 0..size {
-                let (dx, dy) = (cx as f32 + 0.5 - x, cy as f32 + 0.5 - y);
-                let here = strength * (-(dx * dx + dy * dy).sqrt() / reach.max(1e-3)).exp();
-                let air = &mut self.pollution[(cx, cy)];
-                *air = 1.0 - (1.0 - *air) * (1.0 - here);
-            }
-        }
+        spread(&mut self.pollution, x, y, strength, reach);
+    }
+
+    /// Adds a source of ammonia, a farm, the way [`Surface::pollute`] adds
+    /// one of smoke.
+    pub fn manure(&mut self, x: f32, y: f32, strength: f32, reach: f32) {
+        spread(&mut self.ammonia, x, y, strength, reach);
+    }
+
+    /// Clean air again everywhere: no smoke and no ammonia. What it did to
+    /// the lichens stays done.
+    pub fn clear_air(&mut self) {
+        self.pollution.fill(0.0);
+        self.ammonia.fill(0.0);
     }
 
     pub fn size(&self) -> usize {
@@ -111,6 +124,20 @@ impl Surface {
     /// How many cells of rock there are.
     pub fn area(&self) -> usize {
         self.rock.iter().filter(|rock| **rock).count()
+    }
+}
+
+/// One more source of something in the air.
+fn spread(air: &mut Grid<f32>, x: f32, y: f32, strength: f32, reach: f32) {
+    let size = air.size();
+    let strength = strength.clamp(0.0, 1.0);
+    for cx in 0..size {
+        for cy in 0..size {
+            let (dx, dy) = (cx as f32 + 0.5 - x, cy as f32 + 0.5 - y);
+            let here = strength * (-(dx * dx + dy * dy).sqrt() / reach.max(1e-3)).exp();
+            let air = &mut air[(cx, cy)];
+            *air = 1.0 - (1.0 - *air) * (1.0 - here);
+        }
     }
 }
 

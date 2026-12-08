@@ -23,6 +23,11 @@ towns:
   - {name: Port Hypha, x: 105.00, y: 137.50}
   - {name: Southreach, x: 135.00, y: 142.50}
 
+# Farms with livestock: only the lichens mind them
+farms:
+  - {name: Dunmoor Farm, x: 82.00, y: 78.00}
+  - {name: Saltmarsh Farm, x: 128.00, y: 118.00}
+
 # One character per cell, north at the top: ~ water, . level ground,
 # 1 to 9 higher and higher ground, ^ the highest
 terrain: |

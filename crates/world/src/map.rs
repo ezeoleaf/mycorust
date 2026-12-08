@@ -1,4 +1,4 @@
-//! Maps: towns, water and high ground on a grid, and the files they are
+//! Maps: towns, farms, water and high ground on a grid, and the files they are
 //! written down in. A map file is YAML, drawn either in degrees (a coastline,
 //! lakes, round hills, as `maps/tokyo.yaml` is) or cell by cell (rows of
 //! terrain, as the app writes them from a picture). `maps/README.md` describes
@@ -37,6 +37,16 @@ pub struct Town {
     pub y: f32,
 }
 
+/// A farm with livestock. Only the lichens mind it: its ammonia is in the air
+/// around it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Farm {
+    pub name: String,
+    /// Position in grid cells.
+    pub x: f32,
+    pub y: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Map {
     pub name: String,
@@ -46,6 +56,8 @@ pub struct Map {
     pub towns: Vec<Town>,
     /// Index of the town things start from.
     pub home: usize,
+    /// A map may have none.
+    pub farms: Vec<Farm>,
     /// Sea and lakes, which nothing grows across.
     pub water: Grid<bool>,
     /// Height of the ground, from 0 on the plain to 1 in the mountains.
@@ -80,7 +92,9 @@ struct MapFile {
     km_per_cell: f32,
     /// The town the mycelium starts from; the first one if left out.
     home: Option<String>,
-    towns: Vec<TownEntry>,
+    towns: Vec<Place>,
+    #[serde(default)]
+    farms: Vec<Place>,
     #[serde(default)]
     rail: Vec<(String, String)>,
 
@@ -99,9 +113,10 @@ struct MapFile {
     terrain: Option<String>,
 }
 
+/// A town or a farm, in degrees or in cells.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TownEntry {
+struct Place {
     name: String,
     lat: Option<f32>,
     lon: Option<f32>,
@@ -198,26 +213,28 @@ impl MapFile {
             .center
             .map(|center| Projection::new(center, self.km_per_cell, grid_size));
 
+        let cell = |place: &Place| match (place.lat, place.lon, place.x, place.y) {
+            (Some(lat), Some(lon), None, None) => match &projection {
+                Some(projection) => Ok(projection.cell(lon, lat)),
+                None => refuse(format!(
+                    "{} is given in degrees, but the map has no center",
+                    place.name
+                )),
+            },
+            (None, None, Some(x), Some(y)) => Ok((x, y)),
+            _ => refuse(format!("{} needs lat and lon, or x and y", place.name)),
+        };
         let mut towns = Vec::with_capacity(self.towns.len());
         for town in self.towns {
-            let (x, y) = match (town.lat, town.lon, town.x, town.y) {
-                (Some(lat), Some(lon), None, None) => match &projection {
-                    Some(projection) => projection.cell(lon, lat),
-                    None => {
-                        let name = town.name;
-                        return refuse(format!(
-                            "{name} is given in degrees, but the map has no center"
-                        ));
-                    }
-                },
-                (None, None, Some(x), Some(y)) => (x, y),
-                _ => {
-                    let name = town.name;
-                    return refuse(format!("{name} needs lat and lon, or x and y"));
-                }
-            };
+            let (x, y) = cell(&town)?;
             let name = town.name;
             towns.push(Town { name, x, y });
+        }
+        let mut farms = Vec::with_capacity(self.farms.len());
+        for farm in self.farms {
+            let (x, y) = cell(&farm)?;
+            let name = farm.name;
+            farms.push(Farm { name, x, y });
         }
         let index = |name: &str| {
             towns
@@ -273,6 +290,7 @@ impl MapFile {
             km_per_cell: self.km_per_cell,
             towns,
             home,
+            farms,
             water,
             relief,
             rail,
@@ -475,6 +493,13 @@ impl Map {
                 }
             }
         }
+        let on_map = |c: f32| (0.0..size as f32).contains(&c);
+        if let Some(farm) = self.farms.iter().find(|f| !(on_map(f.x) && on_map(f.y))) {
+            return refuse(format!(
+                "the farm {} is off the map, at ({:.1}, {:.1}) of {size} cells",
+                farm.name, farm.x, farm.y
+            ));
+        }
         let towns = self.towns.len();
         if self.rail.iter().any(|&(a, b)| a >= towns || b >= towns) {
             return refuse("a rail link names a town that is not there");
@@ -552,6 +577,18 @@ impl Map {
                 "  - {{name: {name}, x: {:.2}, y: {:.2}}}",
                 town.x, town.y
             )?;
+        }
+        if !self.farms.is_empty() {
+            writeln!(out, "\n# Farms with livestock: only the lichens mind them")?;
+            writeln!(out, "farms:")?;
+            for farm in &self.farms {
+                let name = quoted(&farm.name);
+                writeln!(
+                    out,
+                    "  - {{name: {name}, x: {:.2}, y: {:.2}}}",
+                    farm.x, farm.y
+                )?;
+            }
         }
         if !self.rail.is_empty() {
             writeln!(

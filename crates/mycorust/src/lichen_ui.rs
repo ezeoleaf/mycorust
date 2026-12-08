@@ -19,6 +19,8 @@ const BOULDER: usize = 160;
 /// How dirty the air is in the middle of a town of a map, and the cells over
 /// which that falls to about a third.
 const TOWN_AIR: (f32, f32) = (0.6, 5.0);
+/// The same for the ammonia of a farm.
+const FARM_AIR: (f32, f32) = (0.6, 5.0);
 /// Fragments of each lichen that land on a map in a year.
 const MAP_ARRIVALS: f32 = 40.0;
 /// Chance in a year that a thallus is scraped off, while losses are on.
@@ -47,6 +49,7 @@ const SHADE: Color = Color::new(0.30, 0.31, 0.33, 1.0);
 const SUNLIT: Color = Color::new(0.58, 0.57, 0.54, 1.0);
 const PANEL: Color = Color::new(0.07, 0.08, 0.10, 1.0);
 const DIM: Color = Color::new(0.62, 0.64, 0.68, 1.0);
+const FARM: Color = Color::new(0.75, 0.95, 0.40, 1.0);
 /// One colour for each lichen of the config, in its order: the defaults are a
 /// yellow-green crust, an orange rosette, a pale beard and a dark jelly.
 const LICHENS: [Color; 6] = [
@@ -63,6 +66,10 @@ const LICHENS: [Color; 6] = [
 pub struct Garden {
     pub community: Community,
     map: Option<Map>,
+    /// Whether the towns of the map smoke, and whether its farms leave
+    /// ammonia in the air.
+    smoke: bool,
+    ammonia: bool,
 }
 
 impl Garden {
@@ -74,11 +81,14 @@ impl Garden {
         Self {
             community: Community::new(config, Surface::boulder(BOULDER, rng)),
             map: None,
+            smoke: false,
+            ammonia: false,
         }
     }
 
-    /// The land of a map, each town dirtying the air around it. A cell is a
-    /// place there and not a patch of rock, so cells do not feed each other.
+    /// The land of a map, each town dirtying the air around it and each farm
+    /// leaving ammonia in it. A cell is a place there and not a patch of
+    /// rock, so cells do not feed each other.
     pub fn on_map(map: Map) -> Self {
         let mut config = Config {
             arrivals_per_year: MAP_ARRIVALS,
@@ -88,10 +98,26 @@ impl Garden {
         for species in &mut config.species {
             species.sharing = 0.0;
         }
-        let surface = Surface::from_map(&map, TOWN_AIR.0, TOWN_AIR.1);
+        let surface = Surface::from_map(&map, TOWN_AIR, FARM_AIR);
         Self {
             community: Community::new(config, surface),
             map: Some(map),
+            smoke: true,
+            ammonia: true,
+        }
+    }
+
+    /// The air of the map made again, from the towns and farms that are
+    /// switched on. The lichens stay as they are.
+    fn air(&mut self) {
+        let Some(map) = &self.map else { return };
+        let surface = &mut self.community.surface;
+        surface.clear_air();
+        for town in map.towns.iter().filter(|_| self.smoke) {
+            surface.pollute(town.x, town.y, TOWN_AIR.0, TOWN_AIR.1);
+        }
+        for farm in map.farms.iter().filter(|_| self.ammonia) {
+            surface.manure(farm.x, farm.y, FARM_AIR.0, FARM_AIR.1);
         }
     }
 
@@ -139,7 +165,7 @@ impl Layer {
             Layer::Rock => "the rock",
             Layer::Light => "light and wind",
             Layer::Water => "water the rock holds",
-            Layer::Air => "dirty air",
+            Layer::Air => "smoke red, ammonia green",
             Layer::Soil => "soil, greener with nitrogen",
         }
     }
@@ -162,11 +188,18 @@ impl Layer {
                 Color::new(0.25, 0.62, 0.95, 1.0),
                 surface.holding[at],
             ),
-            Layer::Air => blend(
-                Color::new(0.16, 0.22, 0.20, 1.0),
-                Color::new(0.92, 0.30, 0.18, 1.0),
-                surface.pollution[at].sqrt(),
-            ),
+            Layer::Air => {
+                let smoky = blend(
+                    Color::new(0.16, 0.22, 0.20, 1.0),
+                    Color::new(0.92, 0.30, 0.18, 1.0),
+                    surface.pollution[at].sqrt(),
+                );
+                blend(
+                    smoky,
+                    Color::new(0.55, 0.85, 0.25, 1.0),
+                    surface.ammonia[at].sqrt(),
+                )
+            }
             Layer::Soil => {
                 let soil = (community.soil[at] / DEEP_SOIL).min(1.0).sqrt();
                 let nitrogen = (community.nitrogen[at] / RICH_SOIL).min(1.0).sqrt();
@@ -222,7 +255,7 @@ pub async fn lichen_main(mut garden: Garden, mut rng: StdRng, screenshot_after: 
         paint(&mut rock, &garden, &view);
         rock.draw(0.0, 0.0, ROCK_PIXELS);
         if let Some(map) = &garden.map {
-            draw_towns(map, ROCK_PIXELS / map.grid_size as f32, view.names);
+            draw_places(map, ROCK_PIXELS / map.grid_size as f32, view.names);
         }
         draw_panel(&garden, &view, &census, ROCK_PIXELS);
 
@@ -261,6 +294,17 @@ fn handle_keys(garden: &mut Garden, view: &mut View, take_screenshot: &mut bool,
     if is_key_pressed(KeyCode::S) {
         let losses = &mut garden.community.config.losses_per_year;
         *losses = if *losses > 0.0 { 0.0 } else { LOSSES };
+    }
+    // The towns and the farms of a map, switched off and on again
+    if garden.map.is_some() {
+        if is_key_pressed(KeyCode::A) {
+            garden.smoke = !garden.smoke;
+            garden.air();
+        }
+        if is_key_pressed(KeyCode::F) {
+            garden.ammonia = !garden.ammonia;
+            garden.air();
+        }
     }
 
     // Speed, with Shift as in the main window
@@ -329,15 +373,25 @@ fn paint(rock: &mut GridTexture, garden: &Garden, view: &View) {
     });
 }
 
-fn draw_towns(map: &Map, scale: f32, names: bool) {
+/// The towns of a map as dots and its farms as squares.
+fn draw_places(map: &Map, scale: f32, names: bool) {
+    let label = |name: &str, x: f32, y: f32| {
+        if names {
+            draw_text(name, x + 8.0, y + 5.0, 16.0, BLACK);
+            draw_text(name, x + 7.0, y + 4.0, 16.0, WHITE);
+        }
+    };
     for town in &map.towns {
         let (x, y) = (town.x * scale, town.y * scale);
         draw_circle(x, y, 4.0, BLACK);
         draw_circle(x, y, 2.5, WHITE);
-        if names {
-            draw_text(&town.name, x + 8.0, y + 5.0, 16.0, BLACK);
-            draw_text(&town.name, x + 7.0, y + 4.0, 16.0, WHITE);
-        }
+        label(&town.name, x, y);
+    }
+    for farm in &map.farms {
+        let (x, y) = (farm.x * scale, farm.y * scale);
+        draw_rectangle(x - 4.0, y - 4.0, 8.0, 8.0, BLACK);
+        draw_rectangle(x - 2.5, y - 2.5, 5.0, 5.0, FARM);
+        label(&farm.name, x, y);
     }
 }
 
@@ -443,22 +497,34 @@ fn draw_panel(garden: &Garden, view: &View, census: &Census, left: f32) {
     }
     panel.gap(16.0);
 
+    let on = |on: bool| if on { "on" } else { "off" };
+    let air = format!(
+        "A / F         smoke {} / ammonia {}",
+        on(garden.smoke),
+        on(garden.ammonia)
+    );
+    let show = if garden.map.is_some() {
+        "H / L         lichens / names"
+    } else {
+        "H             lichens"
+    };
     for key in [
         "Space         pause",
         "Up / Down     more / fewer showers",
         "Shift+arrows  faster / slower",
         "S             losses: rockfall, snails",
+        air.as_str(),
         "1             the rock",
         "2             light and wind",
         "3             water the rock holds",
-        "4             dirty air",
+        "4             smoke and ammonia",
         "5             soil",
-        "H             lichens",
-        "L             town names",
+        show,
         "R             bare rock again",
         "P             screenshot",
     ] {
-        if garden.map.is_some() || !key.ends_with("town names") {
+        // A boulder has neither towns nor farms
+        if garden.map.is_some() || !key.starts_with("A / F") {
             panel.line(key, 16.0, WHITE);
         }
     }

@@ -10,5 +10,5 @@ pub mod map;
 pub mod weather;
 
 pub use grid::Grid;
-pub use map::{Map, MapError, Town, GRID_RANGE};
+pub use map::{Farm, Map, MapError, Town, GRID_RANGE};
 pub use weather::{EnvironmentalStress, Season, Weather};

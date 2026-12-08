@@ -374,6 +374,9 @@ towns:
 rail:                                        <span class="note"># optional: links to compare the mycelium with</span>
   - [Port Hypha, Northcape]
 
+farms:                                       <span class="note"># optional: only the lichens mind them</span>
+  - {name: Dunmoor Farm, x: 82.0, y: 78.0}
+
 terrain: |                                   <span class="note"># ~ water   . level ground   1-9 and ^ higher ground</span>
   ~~~~~~~~~~~~
   ~~....12..~~
@@ -405,8 +408,8 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
             <figcaption>A boulder after about 120 years (<code>--lichen --seed 3 --warmup 43800</code>). The rosette has most of the rock, the beard a wide patch above it, the jelly a corner on the shaded side, and small crusts dot what is left.</figcaption>
           </div>
           <div>
-            <img src="./img/lichen-tokyo.jpg" alt="The Kanto plain with its towns marked, the plain around them yellow-green with patches of grey, and orange and pale blue-green areas further from the towns" width="1180" height="800" loading="lazy" />
-            <figcaption>The Kantō plain after about 40 years (<code>--lichen tokyo --seed 1 --warmup 14600</code>). Only the crust stands the air of the plain and its towns; the rosette and the beard hold ground away from them.</figcaption>
+            <img src="./img/lichen-tokyo.jpg" alt="The Kanto plain with its towns marked as dots and three farms as squares, the plain around the towns yellow-green with grey at the towns themselves, the land further out orange, and pale blue-green patches in the mountains" width="1180" height="800" loading="lazy" />
+            <figcaption>The Kantō plain after about 45 years (<code>--lichen tokyo --seed 1 --warmup 14600</code>). Only the crust stands the air of the plain and its towns; the rosette holds the ground away from them, where the three farms are, and the beard some of the mountains.</figcaption>
           </div>
         </figure>
 
@@ -427,9 +430,9 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
           depends on the lichen and on the rock: open rock dries fast in sun and wind, and cracks and hollows stay
           wet. Then:
         </p>
-        <p class="formula">carbon = photosynthesis · light · clean air · damp, lit hours − respiration · wet hours − rewetting · showers</p>
+        <p class="formula">carbon = photosynthesis · light · air · damp, lit hours − respiration · wet hours − rewetting · showers</p>
         <ul>
-          <li><b>Earning.</b> Only in daylight, and only while damp. A lichen soaked through earns less, as water fills the spaces the air should reach its partner by. Light counts up to the level a lichen is used to, and dirty air takes earnings away until, at the lichen's limit, none are left.</li>
+          <li><b>Earning.</b> Only in daylight, and only while damp. A lichen soaked through earns less, as water fills the spaces the air should reach its partner by. Light counts up to the level a lichen is used to. Smoke takes earnings away until, at the lichen's limit, none are left. Ammonia, the air of a farm, adds to the earnings of a lichen that gains from it and takes from those of one that does not.</li>
           <li><b>Burning.</b> Every wet hour costs, light or dark, and more when it is warm.</li>
           <li><b>Waking.</b> Each time rain wets a dry lichen it loses a fixed amount, so many short showers can cost more than they bring.</li>
           <li><b>Dew</b> wakes a lichen with a green alga. One with a cyanobacterium needs liquid water and sleeps through it.</li>
@@ -457,9 +460,9 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
             </thead>
             <tbody>
               <tr><td><span class="swatch" style="background: #bdd138"></span>Map crust</td><td>A crust pressed to the rock, with a green alga. Travels as spores.</td><td>Slow, asks for little, and stands sun, drought and dirty air.</td></tr>
-              <tr><td><span class="swatch" style="background: #f5941f"></span>Sun rosette</td><td>Leafy lobes, with a green alga. Travels as fragments.</td><td>The quickest of the four on rock that holds water, and the readiest to grow over a neighbour.</td></tr>
-              <tr><td><span class="swatch" style="background: #a8e0d6"></span>Old beard</td><td>A small beard, with a green alga. Travels as fragments.</td><td>Lives on dew more than on rain, on open rock, and dies in dirty air.</td></tr>
-              <tr><td><span class="swatch" style="background: #334d29"></span>Rain jelly</td><td>A jelly lichen, with a cyanobacterium. Travels as fragments.</td><td>At home in the shade and in long rain, sleeps through dew, and leaves nitrogen behind.</td></tr>
+              <tr><td><span class="swatch" style="background: #f5941f"></span>Sun rosette</td><td>Leafy lobes, with a green alga. Travels as fragments.</td><td>The quickest of the four on rock that holds water, the readiest to grow over a neighbour, and the one that ammonia feeds.</td></tr>
+              <tr><td><span class="swatch" style="background: #a8e0d6"></span>Old beard</td><td>A small beard, with a green alga. Travels as fragments.</td><td>Lives on dew more than on rain, on open rock, and dies in dirty air, smoke and ammonia alike.</td></tr>
+              <tr><td><span class="swatch" style="background: #334d29"></span>Rain jelly</td><td>A jelly lichen, with a cyanobacterium. Travels as fragments.</td><td>At home in the shade and in long rain, sleeps through dew, and leaves nitrogen behind. Dirty air of either kind kills it first.</td></tr>
             </tbody>
           </table>
         </div>
@@ -472,11 +475,12 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
         <h3>A boulder, or a map</h3>
         <p>
           The rock is a grid on which every cell has an exposure to sun and wind, a way of holding water, and air
-          of some dirtiness
+          with some smoke and some ammonia in it
           (<a href="https://github.com/ezeoleaf/mycorust/blob/main/crates/lichen/src/surface.rs"><code>surface.rs</code></a>).
           The boulder made for the window is sunlit on one side and shaded on the other, smooth in places and rough
           in others, with cracks across it that stay wet. Given a map, the engine takes the land as the rock: water
-          is left out, high ground is a little more exposed, and every town dirties the air around it. A cell then
+          is left out, high ground is a little more exposed, every town leaves smoke in the air around it and every
+          farm ammonia. A cell then
           stands for a place and not for a patch of rock, so cells are not allowed to feed each other, and the
           picture says where each lichen can live rather than how fast one grew.
         </p>
@@ -487,10 +491,12 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
           second with losses switched on. A tap sows three fragments of the lichen in hand, on bare rock only. The
           rain can be set anywhere from 20 to 600 showers a year, and what lies under the lichens can be shown:
           light and wind, the water the rock holds, or the soil they have made. Smoke may rise from up to six
-          spots, and dirties the air around each for as long as that garden lasts.
+          spots, and dirties the air around each until a tap on it puts it out; the lichens it drove off then come
+          back in their own time. Up to six farms can be set down as well, and taken away again: the ammonia
+          around one feeds the rosette and sickens the beard and the jelly.
         </p>
 
-        <h3>Six experiments</h3>
+        <h3>Eight experiments</h3>
         <p>
           As with the mycelium, each is a short program that prints a table, in
           <a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas/lichen"><code>ideas/lichen/</code></a>, with the
@@ -509,6 +515,8 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
               <tr><td><code>lichen-dating</code></td><td>How old is a surface, going by its widest crust?</td><td>Right on rock like the rock the growth curve was made on, and 22 years out in 50 on a shadier or sunnier face (<a href="#innes1985">Innes, 1985</a>).</td></tr>
               <tr><td><code>lichen-partners</code></td><td>Fragments, or spores that must find a partner?</td><td>On open rock there is little between them. Across 20 cells of bare ground only spores arrive, and only if a partner is to be found there (<a href="#sanders2002">Sanders &amp; Lücking, 2002</a>).</td></tr>
               <tr><td><code>lichen-soil</code></td><td>What do lichens leave for a mycelium?</td><td>Planted on a boulder after 200 years of lichens, a mycelium lives ten times as long as on bare rock, and a third of that if no lichen fixed nitrogen (<a href="#chen2000">Chen et al., 2000</a>).</td></tr>
+              <tr><td><code>lichen-recovery</code></td><td>The smoke over a boulder clears: when is each lichen back, and in what order?</td><td>Later than the air allows, by 16 to 71 years when it clears in ten, and not in the order of the smoke they stand: the jelly, which stands the least, is back second (<a href="#hawksworth1989">Hawksworth &amp; McManus, 1989</a>).</td></tr>
+              <tr><td><code>lichen-farms</code></td><td>Can the farms of a map be read from its lichens?</td><td>While the towns keep their air clean, yes: the rosette holds all the land within 12 km of a farm of the Tokyo map, and about half of it without the farms. Under the smoke of the towns, hardly: it had taken the same lichens already (<a href="#vanherk1999">van Herk, 1999</a>).</td></tr>
             </tbody>
           </table>
         </div>
@@ -523,6 +531,111 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
             The papers named in the table are where the questions come from. The answers are the model's own.
           </p>
         </div>
+
+        <h3 id="two-papers">Two papers, tried in the model</h3>
+        <p>
+          The last two experiments each follow one finding from the field closely enough to set the two side by
+          side. Nothing was fitted for either: the lichens are the same four, and the question is only whether
+          the rules, left to themselves, do the same kind of thing.
+        </p>
+
+        <h3>Lichens coming back to London</h3>
+        <p>
+          Sulphur dioxide had left the middle of London with very few lichens, and when the air was cleaned they
+          began to come back (<a href="#rose1981">Rose &amp; Hawksworth, 1981</a>). A survey of 1988 went to 50
+          sites in north-west London to see what had changed since 1980
+          (<a href="#hawksworth1989">Hawksworth &amp; McManus, 1989</a>). Over those years the sulphur dioxide of
+          an average winter had fallen from about 130 μg m⁻³ to between 29 and 55. The survey found 49 species on
+          trees and wood, 25 of them not recorded within 16 km of the centre in the twentieth century. They had
+          not come back in the order of the 1970 scale, though: a group of species that stand a middling amount of
+          sulphur dioxide had not reached central London, while more sensitive ones were already in its parks.
+          The authors called this zone skipping, and put it down to how fast the air had cleared.
+        </p>
+        <p>
+          <code>lichen-recovery</code> does this to eight boulders. The four lichens settle each for 150 years in
+          clean air, smoke builds up until the rock is bare, and then it clears, within ten years in one telling
+          and over 150 in another, while fragments and spores keep arriving from elsewhere. For each lichen the
+          program notes the most smoke it can live in on that rock, the year the air was that clean again, and the
+          year the lichen covered half a percent of the rock again.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Smoke gone in ten years</th><th class="number">Can live in smoke of</th><th class="number">Air fit again</th><th class="number">Back</th><th class="number">Late by</th><th class="number">Back on</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Map crust</td><td class="number">0.55</td><td class="number">year 4</td><td class="number">year 19</td><td class="number">16 years</td><td class="number">8 of 8</td></tr>
+              <tr><td>Sun rosette</td><td class="number">0.15</td><td class="number">year 8</td><td class="number">year 39</td><td class="number">30 years</td><td class="number">8 of 8</td></tr>
+              <tr><td>Old beard</td><td class="number">0.07</td><td class="number">year 10</td><td class="number">year 81</td><td class="number">71 years</td><td class="number">7 of 8</td></tr>
+              <tr><td>Rain jelly</td><td class="number">0.05</td><td class="number">year 10</td><td class="number">year 34</td><td class="number">24 years</td><td class="number">8 of 8</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Both things happen. Every lichen is back long after the air would have let it, because it has to arrive
+          and then grow before anyone would find it. And the order is not that of the smoke they stand, which
+          would be crust, rosette, beard, jelly: the jelly is back second and the beard last, and on 6 of the 8
+          boulders some lichen is back before one that stands more smoke than it does.
+        </p>
+        <p>
+          The model does not bear out the paper's reason, though. With the smoke clearing over 150 years the order
+          is out of step on all 8 boulders, and the beard is back on none of them in the 250 years watched,
+          although the air suits it again from about year 138. A beard is slow to return in any case, and in the
+          decades it needs the crust, which it cannot grow over, takes the rock: in a side run of four boulders
+          without the crust the beard was back in strength on two, and with it on none. So in the model the order
+          comes from how each lichen travels and grows and from who gets to the rock first, whether the air clears
+          fast or slowly.
+        </p>
+
+        <h3>Farms read from lichens</h3>
+        <p>
+          Smoke is not the only dirty air. Livestock farms give off ammonia, and lichens split over it: some, the
+          nitrophytes, do well in it, and others, the acidophytes, go. In the Netherlands the lichens on oaks have
+          been counted for years to map ammonia, and how many nitrophytes grow on them turned out to be a useful
+          measure of it, as long as dust, climate, the age of the tree and other pollutants are kept in mind
+          (<a href="#vanherk1999">van Herk, 1999</a>). At remote sites across Europe several acidophytes become
+          less likely to be found from very little nitrogen in the rain upwards
+          (<a href="#vanherk2003">van Herk et al., 2003</a>).
+        </p>
+        <p>
+          In the engine ammonia is a second thing in the air. It adds to the photosynthesis of the rosette, takes
+          from that of the beard and the jelly, and leaves the crust alone. Maps can have farms on them, and
+          <code>lichen-farms</code> grows the four lichens together on a map for 60 years, with its farms and
+          without them, four times over each, and counts how much of the land the two kinds hold at each distance
+          from the nearest farm. On the Tokyo map, with three farms, where each pair of numbers is the share held
+          by the kind ammonia feeds and the share held by the kind it harms:
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th></th><th class="number" colspan="2">Towns with clean air</th><th class="number" colspan="2">Towns smoking</th></tr>
+              <tr><th>From a farm</th><th class="number">Farms</th><th class="number">No farms</th><th class="number">Farms</th><th class="number">No farms</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>0–2 km</td><td class="number">100%, 0%</td><td class="number">43%, 57%</td><td class="number">100%, 0%</td><td class="number">98%, 2%</td></tr>
+              <tr><td>2–4 km</td><td class="number">100%, 0%</td><td class="number">45%, 55%</td><td class="number">100%, 0%</td><td class="number">91%, 7%</td></tr>
+              <tr><td>4–8 km</td><td class="number">100%, 0%</td><td class="number">54%, 46%</td><td class="number">100%, 0%</td><td class="number">92%, 7%</td></tr>
+              <tr><td>8–12 km</td><td class="number">100%, 0%</td><td class="number">51%, 49%</td><td class="number">97%, 0%</td><td class="number">89%, 4%</td></tr>
+              <tr><td>12–16 km</td><td class="number">96%, 4%</td><td class="number">56%, 44%</td><td class="number">85%, 0%</td><td class="number">76%, 3%</td></tr>
+              <tr><td>16–24 km</td><td class="number">79%, 21%</td><td class="number">49%, 51%</td><td class="number">69%, 2%</td><td class="number">65%, 3%</td></tr>
+              <tr><td>over 24 km</td><td class="number">44%, 55%</td><td class="number">43%, 56%</td><td class="number">45%, 17%</td><td class="number">44%, 17%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          While the towns keep their air clean, a farm can be read off the lichens: the kind that ammonia feeds
+          holds all the land for 12 km around it and the kind it harms none, where the two share the land about
+          evenly without the farms. With the towns smoking there is little left to read. The farms of this map
+          stand where the smoke has already taken the beard and the jelly, so the rosette has nearly all of that
+          land with a farm or without one. This is the other pollutant the paper warns about, and the reason the
+          program grows every map without its farms as well.
+        </p>
+        <p>
+          What the model leaves out: how ammonia acts on a lichen, which here is one number added to or taken from
+          its photosynthesis, and everything about the trees the real lichens grow on. The distances come from the
+          strength and reach given to a farm, which are invented, as is how much livestock each of the three
+          places keeps: they are real farming districts, and that is all that was looked up.
+        </p>
       </section>
 
       <section id="tools">
@@ -546,7 +659,7 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
               <tr>
                 <td>Lichens</td>
                 <td><code>… -- --lichen [map]</code></td>
-                <td>The lichen engine in a window: a boulder, or the land of a map. Change the rain, switch losses on and off, and look at the light, water, air and soil under the lichens.</td>
+                <td>The lichen engine in a window: a boulder, or the land of a map. Change the rain, switch losses on and off, and look at the light, water, air and soil under the lichens. On a map, <kbd>A</kbd> and <kbd>F</kbd> switch the smoke of the towns and the ammonia of the farms off and on.</td>
               </tr>
               <tr>
                 <td>The HTTP server</td>
@@ -623,7 +736,7 @@ let measures = run.network.as_ref().map(|network| network.measures());</code></p
             </tbody>
           </table>
         </div>
-        <p>The six lichen experiments are listed <a href="#lichens">with the lichens</a>.</p>
+        <p>The eight lichen experiments are listed <a href="#lichens">with the lichens</a>.</p>
       </section>
 
       <section id="code">
@@ -644,7 +757,7 @@ let measures = run.network.as_ref().map(|network| network.measures());</code></p
               <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust-wasm"><code>crates/mycorust-wasm</code></a></td><td>Both engines behind a handful of plain C functions, for the browser: <code>mycelium.rs</code> and <code>lichen.rs</code>.</td></tr>
               <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/web"><code>web/</code></a></td><td>This site: the home page (<code>index.html</code>), the mycelium garden (<code>mycelium.html</code>, <code>mycelium.js</code>), the lichen garden (<code>lichen.html</code>, <code>lichen.js</code>) and this page.</td></tr>
               <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/maps"><code>maps/</code></a></td><td>Map files and pictures, and a description of the format.</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a></td><td>The experiments: ten in <code>ideas/mycelium/</code>, six in <code>ideas/lichen/</code>.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a></td><td>The experiments: ten in <code>ideas/mycelium/</code>, eight in <code>ideas/lichen/</code>.</td></tr>
             </tbody>
           </table>
         </div>
@@ -763,6 +876,30 @@ let measures = run.network.as_ref().map(|network| network.measures());</code></p
             Qualitative scale for estimating sulphur dioxide air pollution in England and Wales using epiphytic lichens. <i>Nature</i> 227(5254), 145–148.
             <a href="https://doi.org/10.1038/227145a0">doi:10.1038/227145a0</a>
             <span class="use">Air quality read from which lichens grow on trees. <code>lichen-air</code> does the same with four invented lichens on the land of a map.</span>
+          </li>
+          <li id="rose1981">
+            Rose, C. I. &amp; Hawksworth, D. L. (1981).
+            Lichen recolonization in London's cleaner air. <i>Nature</i> 289(5795), 289–292.
+            <a href="https://doi.org/10.1038/289289a0">doi:10.1038/289289a0</a>
+            <span class="use">Lichens returning to London as its air was cleaned. The smoke in the garden can be put out for the same reason. Only the title of this one was read for this page, not the paper.</span>
+          </li>
+          <li id="hawksworth1989">
+            Hawksworth, D. L. &amp; McManus, P. M. (1989).
+            Lichen recolonization in London under conditions of rapidly falling sulphur dioxide levels, and the concept of zone skipping. <i>Botanical Journal of the Linnean Society</i> 100(2), 99–109.
+            <a href="https://doi.org/10.1111/j.1095-8339.1989.tb01712.x">doi:10.1111/j.1095-8339.1989.tb01712.x</a>
+            <span class="use">The lichens of north-west London in 1988 against 1980: they came back, and not in the order of the 1970 scale. <code>lichen-recovery</code> clears the smoke over a boulder and looks for both.</span>
+          </li>
+          <li id="vanherk1999">
+            van Herk, C. M. (1999).
+            Mapping of ammonia pollution with epiphytic lichens in the Netherlands. <i>The Lichenologist</i> 31(1), 9–20.
+            <a href="https://doi.org/10.1006/lich.1998.0138">doi:10.1006/lich.1998.0138</a>
+            <span class="use">Ammonia mapped from the nitrophytes on oaks, with a warning about what else changes them. <code>lichen-farms</code> reads the farms of a map the same way, and runs into the smoke of its towns.</span>
+          </li>
+          <li id="vanherk2003">
+            van Herk, C. M., Mathijssen-Spiekman, E. A. M. &amp; de Zwart, D. (2003).
+            Long distance nitrogen air pollution effects on lichens in Europe. <i>The Lichenologist</i> 35(4), 347–359.
+            <a href="https://doi.org/10.1016/S0024-2829(03)00036-7">doi:10.1016/S0024-2829(03)00036-7</a>
+            <span class="use">Acidophytes at 25 remote sites in Europe, several of them the scarcer the more nitrogen comes down with the rain. The beard and the jelly here lose to ammonia from the first trace of it.</span>
           </li>
           <li id="innes1985">
             Innes, J. L. (1985).

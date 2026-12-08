@@ -36,8 +36,9 @@ cells than the picture has pixels); the rest of the square is sea. PNG, JPEG,
 GIF, BMP, WebP and TIFF are read.
 
 A picture has no names in it, so the towns are numbered from the top down, and
-there are no railways to compare with. To name the towns, add railways, or set
-the scale, write the picture down as a map file and edit that:
+there are no railways to compare with and no farms. To name the towns, add
+railways or farms, or set the scale, write the picture down as a map file and
+edit that:
 
 ```bash
 cargo run --release -p mycorust -- --scenario my-map.png --save-map my-map.yaml
@@ -69,6 +70,9 @@ towns:
 
 rail:                     # optional: today's links, to compare the mycelium with
   - [Port Hypha, Northcape]
+
+farms:                    # optional: livestock farms, which only the lichens mind
+  - {name: Dunmoor Farm, x: 82.0, y: 78.0}
 ```
 
 ### Terrain cell by cell
@@ -101,6 +105,9 @@ center: {lat: 35.79, lon: 139.92}   # the middle of the grid
 
 towns:
   - {name: Tokyo, lat: 35.681, lon: 139.767}
+
+farms:
+  - {name: Asahi, lat: 35.717, lon: 140.650}
 
 coast:                    # the land, as a polygon of [lon, lat]; all land if left out
   - [139.40, 35.31]
@@ -142,13 +149,21 @@ The same maps work for the lichen engine, which reads them differently:
 cargo run --release -p mycorust -- --lichen tokyo              # watch four lichens settle the land
 cargo run --release -p mycorust -- --lichen maps/island.png
 cargo run --release -p lichen-air -- maps/island.yaml          # no window: a table and a map of the air
+cargo run --release -p lichen-farms -- maps/island.yaml        # no window: the farms read from the lichens
 ```
 
 - **Water** is where no lichen can sit.
 - **High ground** is a little more open to sun and wind than the plain.
-- **Towns** dirty the air around them, most in the middle and less with every
-  cell away from it. Where towns stand close together their dirt adds up.
+- **Towns** leave smoke in the air around them, most in the middle and less
+  with every cell away from it. Where towns stand close together their smoke
+  adds up. No lichen gains from it, and each stands only so much.
+- **Farms** leave ammonia around them in the same way. It feeds the rosette,
+  harms the beard and the jelly, and is nothing to the crust. A farm can stand
+  anywhere on the map, and the mycelium takes no notice of it.
 - **Railways** and the home town are not used.
+
+In the window, **A** switches the smoke of the towns off and on and **F** the
+ammonia of the farms, and **4** shows both: smoke in red, ammonia in green.
 
 A cell stands for a place there, not for a patch of rock, so read from it
 where each lichen can live and not how fast one grew.
