@@ -133,3 +133,22 @@ example.
   one on an island of its own.
 
 A map that breaks a rule is refused with a message saying which.
+
+## Lichens on a map
+
+The same maps work for the lichen engine, which reads them differently:
+
+```bash
+cargo run --release -p mycorust -- --lichen tokyo              # watch four lichens settle the land
+cargo run --release -p mycorust -- --lichen maps/island.png
+cargo run --release -p lichen-air -- maps/island.yaml          # no window: a table and a map of the air
+```
+
+- **Water** is where no lichen can sit.
+- **High ground** is a little more open to sun and wind than the plain.
+- **Towns** dirty the air around them, most in the middle and less with every
+  cell away from it. Where towns stand close together their dirt adds up.
+- **Railways** and the home town are not used.
+
+A cell stands for a place there, not for a patch of rock, so read from it
+where each lichen can live and not how fast one grew.

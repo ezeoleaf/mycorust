@@ -1,0 +1,14 @@
+[package]
+name = "mycorust-lichen"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Headless lichen engine: thalli spreading over rock, switched on and off by water"
+
+[dependencies]
+mycorust-world.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+rand = { workspace = true, features = ["std", "std_rng"] }

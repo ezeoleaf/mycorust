@@ -1,16 +1,21 @@
-# Ideas on the MycoRust core
+# Ideas on the MycoRust engines
 
-MycoRust is split so the **growth engine** can be reused without the interactive UI.
+MycoRust is split so the **engines** can be reused without the interactive UI. There are two: one grows a mycelium, the other lichens.
 
 ```text
 mycorust/
-├── crates/mycorust-core   # library: step, nutrients, weather, graph, snapshots, metrics
+├── crates/world           # library both engines stand on: grid, seasons and weather, map files
+├── crates/mycelium        # library: step, nutrients, graph, snapshots, metrics, transit scenarios
+├── crates/lichen          # library: lichens on rock, a day at a time
 ├── crates/mycorust        # interactive app (Macroquad UI + headless HTTP API)
-├── web/                   # cute in-browser garden (GitHub Pages)
-└── ideas/*                # experiments that only depend on the core
+├── web/                   # cute in-browser gardens (GitHub Pages)
+├── ideas/mycelium/*       # experiments that only depend on the mycelium engine
+└── ideas/lichen/*         # experiments on the lichen engine
 ```
 
-Every idea crate does the same thing at heart:
+The mycelium ideas come first; the [lichen experiments](#lichen-experiments) have a section of their own further down.
+
+Every mycelium idea crate does the same thing at heart:
 
 1. Build a `SimulationConfig`
 2. Create a `Simulation`
@@ -19,7 +24,7 @@ Every idea crate does the same thing at heart:
 5. Read `analyze(&sim)` (and sometimes the mycelium graph)
 
 ```rust
-use mycorust_core::{analyze, Simulation, SimulationConfig};
+use mycorust_mycelium::{analyze, Simulation, SimulationConfig};
 
 let mut sim = Simulation::with_config(&mut rng, SimulationConfig::default());
 sim.step_n(&mut rng, 400);
@@ -62,7 +67,7 @@ cargo run -- --headless      # HTTP API
 Grids, the graph, species, and snapshots together:
 
 ```rust
-use mycorust_core::{Simulation, SimulationConfig, SpeciesConfig};
+use mycorust_mycelium::{Simulation, SimulationConfig, SpeciesConfig};
 
 let config = SimulationConfig {
     grid_size: 80,
@@ -102,7 +107,7 @@ A snapshot does not include the random number generator, so a resumed run only r
 
 ---
 
-## Experiments
+## Mycelium experiments
 
 | # | Idea | Crate | Status | What it runs |
 | --- | --- | --- | --- | --- |
@@ -233,7 +238,7 @@ Grow road, power, or drainage networks from the bottom up. Constraints become te
 cargo run -p mycorust-infrastructure --release
 ```
 
-**The Tokyo rail experiment.** Tero et al. (Science, 2010) let a slime mould join oat flakes laid out like the towns around Tokyo, and got a network comparable to the region's railways. `mycorust_core::transit` plays it with the mycelium: hyphae explore a hand-drawn map of the Kantō plain (sea as obstacles, mountains as light, towns as food), then the paper's tube model thins what they explored by pushing flow between the towns. The result is compared with a simplified railway graph and the minimum spanning tree on total length, mean trip, and fault tolerance.
+**The Tokyo rail experiment.** Tero et al. (Science, 2010) let a slime mould join oat flakes laid out like the towns around Tokyo, and got a network comparable to the region's railways. `mycorust_mycelium::transit` plays it with the mycelium: hyphae explore a hand-drawn map of the Kantō plain (sea as obstacles, mountains as light, towns as food), then the paper's tube model thins what they explored by pushing flow between the towns. The result is compared with a simplified railway graph and the minimum spanning tree on total length, mean trip, and fault tolerance.
 
 ```bash
 cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]   # table
@@ -302,10 +307,194 @@ Each generation's candidates are scored in parallel (rayon). Every candidate run
 
 ---
 
+## Lichen experiments
+
+The lichen engine (`mycorust-lichen`) is the second organism in the repo. A lichen is a fungus with an alga or a cyanobacterium living inside it; it is alive only while wet, and grows at its edge. The engine steps a `Community` of thalli on a `Surface` one day at a time under a `Climate`: wet days earn or cost each cell carbon, cells of one thallus share it, and a cell with enough saved takes the rock beside it. The README's *Lichens* section has the rules and the four invented lichens.
+
+```rust
+use mycorust_lichen::{Community, Config, Surface};
+
+let mut rock = Community::new(Config::default(), Surface::boulder(128, &mut rng));
+rock.grow_years(100.0, &mut rng);
+let census = rock.census();
+for (species, standing) in rock.config.species.iter().zip(&census.species) {
+    println!("{}: {:.0}% of the rock, {} thalli", species.name, standing.cover * 100.0, standing.thalli);
+}
+```
+
+| Piece | What it is for |
+| --- | --- |
+| `Community` / `Config` | The thalli on a surface: `step` (one day), `grow_years`, `plant`, `census`, and the grids `owner`, `reserve`, `soil`, `nitrogen`. The config holds the species, the climate, arrivals from elsewhere, how spores find partners, and losses |
+| `Surface` | The rock: `plain`, `boulder`, `from_map`, `pollute`, with the grids `rock`, `exposure`, `holding`, `pollution` |
+| `Climate` / `Day` | Showers a year and how long each lasts, dewy nights, temperature, and whether the rain leans to winter |
+| `Species` | The numbers a lichen lives by. `Species::defaults()` gives the four invented ones |
+| `carbon` / `yearly` | What a day, or an average year, leaves one cell on given rock, without growing anything |
+| `Map`, `Grid`, `Season` | Shared with the mycelium engine through `mycorust-world` |
+
+| # | Idea | Crate | What it runs |
+| --- | --- | --- | --- |
+| L1 | Wet and dry | `lichen-wetdry` | The same hours of rain as many short showers or a few long ones: what a year leaves each lichen |
+| L2 | Territory | `lichen-territory` | Two thalli side by side for a century, every pair of lichens, then one pair on poorer and poorer rock |
+| L3 | Air-quality map | `lichen-air` | Each lichen grown on a map whose towns dirty the air; the air is read back from which lichens live where |
+| L4 | Dating a surface | `lichen-dating` | A growth curve from surfaces of known age, used to date others, and how wrong it goes |
+| L5 | Finding a partner | `lichen-partners` | Fragments against spores on open rock and across a gap of bare ground |
+| L6 | From rock to soil | `lichen-soil` | Lichens make soil of a bare boulder, then a mycelium is planted in it |
+
+```bash
+cargo run --release -p lichen-wetdry     # each takes a few seconds
+make lichen-ideas                        # all six
+```
+
+The same warning as above, and more: the lichens are invented, the constants were chosen by hand, and nothing is fitted. A result here says what the model's rules lead to. Whether real lichens do the same is what the papers named with each idea are for (full references in [`web/how-it-works.html`](web/how-it-works.html)).
+
+### L1. Wet and dry
+
+A lichen is switched on by water and off by drying, and both cost it something: it burns carbon for as long as it is wet, and loses some each time rain wakes it from dry. So the hours of rain in a year say little. What matters is how they fall.
+
+Every sky here drops 450 hours of rain a year. Carbon one cell is left with after a year, in cells of lichen, with dew on three rainless nights in ten:
+
+| Showers a year | Hours each | Map crust | Sun rosette | Old beard | Rain jelly |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 900 | 0.5 | +0.59 | −5.46 | −3.16 | −3.31 |
+| 450 | 1 | +0.41 | −0.97 | −0.91 | −0.93 |
+| 225 | 2 | +0.29 | +0.46 | −0.08 | −0.02 |
+| 150 | 3 | +0.23 | +0.61 | +0.16 | +0.16 |
+| 75 | 6 | +0.18 | +0.55 | +0.43 | +0.22 |
+| 38 | 12 | +0.16 | +0.47 | +0.57 | +0.19 |
+| 19 | 24 | +0.14 | +0.41 | +0.63 | +0.13 |
+
+The thin crust fills quickly and pays little to wake, so it does best on many short showers, which ruin the other three. The rosette wants showers of about three hours, the jelly six, and the beard does best with rain seldom and long, living on dew in between: without dew it barely breaks even under any sky. Grown for 30 years, one rosette is dead under one-hour showers, 80 cells wide under three-hour ones and 46 under twelve-hour ones.
+
+*In the field:* green-algal lichens wake in damp air alone, cyanobacterial ones need liquid water (Lange, Kilian & Ziegler, 1986).
+
+### L2. Territory
+
+Two thalli are set down 16 cells apart on rock that suits all four lichens and left for 100 years.
+
+| Pair | Met in year | What happens |
+| --- | ---: | --- |
+| Two of a kind (any) | 15 to 61 | They grow together into one |
+| Map crust, Sun rosette | 20 | The rosette grows over the crust, and takes the whole rock |
+| Map crust, Old beard | 44 | They stop where they meet |
+| Map crust, Rain jelly | 49 | They stop where they meet |
+| Sun rosette, Old beard | 18 | The beard grows over the rosette, slowly: 113 cells by the end of the century |
+| Sun rosette, Rain jelly | 20 | The rosette grows over the jelly |
+| Old beard, Rain jelly | 58 | The beard grows over the jelly |
+
+Being overgrown is not the end of the crust, though. The same crust and rosette on rock that holds less and less water:
+
+| Water holding | What happens |
+| ---: | --- |
+| 0.8, 0.6, 0.5 | The rosette grows over the crust |
+| 0.4 | They stop where they meet: the rosette reaches the crust with nothing left to push with (4 cells against 1893) |
+| 0.3, 0.2 | The rosette dies on its own, and the crust has the rock |
+
+The slow lichen keeps the ground the quick one cannot live on, which is the usual reading of why crusts hold the driest, barest rock.
+
+*In the field:* Pentecost (1980) on competition between lichens on rock.
+
+### L3. Air-quality map
+
+Lichens take everything from the air and cannot keep pollutants out, and each kind stands a different amount, so which lichens live at a place says how clean its air has been. Hawksworth & Rose (1970) made a scale of zones of it for England and Wales.
+
+Here every town of a map dirties the air around it. Each of the four lichens is grown alone on the land for 40 years, and at each place the lichens living there are counted:
+
+```bash
+cargo run --release -p lichen-air              # Tokyo
+cargo run --release -p lichen-air -- maps/island.yaml
+```
+
+| From a town | Air | Map crust | Sun rosette | Old beard | Rain jelly | Lichens | Reading |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0–2 km | 0.50 | 60% | 0% | 0% | 0% | 0.6 | dirty |
+| 2–4 km | 0.38 | 96% | 0% | 0% | 0% | 1.0 | dirty |
+| 4–8 km | 0.24 | 100% | 2% | 0% | 0% | 1.0 | dirty |
+| 8–12 km | 0.12 | 100% | 65% | 1% | 0% | 1.7 | poor |
+| 12–16 km | 0.06 | 100% | 95% | 19% | 2% | 2.2 | poor |
+| 16–24 km | 0.02 | 100% | 100% | 82% | 46% | 3.3 | fair |
+| over 24 km | 0.00 | 100% | 100% | 100% | 98% | 4.0 | clean |
+
+The program also prints the map itself, a digit for each place. The towns of the Kantō plain stand so close that most of it reads 1 or 2, and the 4s are at its edges: the mountains in the west, the north-east, and the south of the Bōsō peninsula.
+
+Two things had to be decided for this to work, and both are worth knowing. On a map a cell is a place a kilometre across, so cells of one thallus do not feed each other; with sharing left on, a rosette rooted in clean air keeps cells alive far into the dirty air. And the lichens are grown one at a time: together they crowd each other out (in clean air the beard took nearly everything), and the count then says more about who won than about the air. The towns' dirt is invented too: every town is as dirty as the next, whatever its size.
+
+### L4. Dating a surface
+
+A crust grows so slowly and so steadily that the widest one on a surface says how long the surface has been bare: a moraine, a rockfall, a gravestone. This is lichenometry. A growth curve is made from surfaces of known age, and other surfaces are read off it.
+
+The widest Map crust on four surfaces of each known age, measured as the largest circle around its starting point that is all crust:
+
+| Age in years | 15 | 30 | 45 | 60 | 75 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Widest crust, in cells | 1.0 | 4.9 | 14.6 | 25.4 | 45.5 |
+
+After a slow start the widest crust gains about 1.3 cells a year. A surface that is in fact 50 years old, dated with that curve:
+
+| The surface | Widest | Dated | Error |
+| --- | ---: | ---: | ---: |
+| The same as the known ones | 18.4 | 50 | 0 |
+| Shadier rock | 4.4 | 28 | −22 |
+| A sunnier, windier face | 41.0 | 72 | +22 |
+| A drier sky, a third less rain | 9.5 | 37 | −13 |
+| Other lichens growing there too | 0.0 | no crust to measure | |
+| One thallus in fifty lost a year | 17.2 | 49 | −1 |
+| A boulder a sixteenth the area | 9.0 | 36 | −14 |
+
+The curve only holds for rock and weather like those it was made on: a different face of the same boulder is out by twenty years in fifty. A smaller surface dates younger because fewer spores land on it: the first crust starts later, and there are fewer to pick the widest from. These are the known weaknesses of the method (Innes, 1985; Loso & Doak, 2006; Armstrong & Bradwell, 2010).
+
+The slow start is the model's own: a young crust has to earn every cell by itself. Real crusts also have a slow first phase, but the shape of this curve should not be read as theirs. Width is measured around the starting point because two crusts that touch grow together, and the area of the merged thallus says nothing about age.
+
+### L5. Finding a partner
+
+The fungus of a lichen can travel as a spore, light and far, but a spore is the fungus alone: where it lands it has to find the alga. A fragment carries both partners and falls close by. The traveller here is the Old beard, sent out one way or the other.
+
+One thallus in the middle of open rock, and the share of the rock covered as the years go by:
+
+| Travelling as | 10 y | 20 y | 30 y | 40 y | Thalli started |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fragments | 0% | 5% | 34% | 92% | 168 |
+| Spores, no free partners | 0% | 5% | 38% | 99% | 1355 |
+| Spores, 1 in 100 finds one | 0% | 5% | 47% | 100% | 1530 |
+| Spores, 1 in 10 finds one | 0% | 7% | 91% | 100% | 1492 |
+
+With no alga living free on the rock, a spore can only start beside a lichen that has the alga already, so spores then do little better than fragments. The difference shows when there is a gap to cross, 20 cells of bare ground with more rock beyond:
+
+| Travelling as | Across in | Cover beyond, after 100 years |
+| --- | --- | ---: |
+| Fragments | never | 0% |
+| Spores, no free partners | never | 0% |
+| Spores, 1 in 100 finds a free partner | year 15 | 100% |
+| Spores, none free, but crusts with the same alga across | year 11 | 18% |
+
+In the last row the spore takes its alga from the crusts that live there, and then has to share the rock with them.
+
+*In the field:* spores taking up algae again has been watched on leaves (Sanders & Lücking, 2002), a lichen that starts by taking the alga of another is described by Friedl (1987), and partners are not always kept even when they travel together (Wornik & Grube, 2010).
+
+### L6. From rock to soil
+
+This one joins the two engines. Lichens are among the first things to live on bare rock. They break it up, their dead add to it, and those with cyanobacteria fix nitrogen from the air (Chen, Blume & Beyer, 2000, review the weathering). What they leave is the first soil.
+
+A boulder is given to the lichens for a number of years. Then its soil and nitrogen become the sugar and nitrogen of a mycelium world, a mycelium is planted in the middle, and nothing grows back:
+
+| Lichens for | Food | Nitrogen | Most hyphae at once | Lived |
+| --- | ---: | ---: | ---: | ---: |
+| 0 years | 0.000 | 0.0000 | 87 | 1062 steps |
+| 25 years | 0.001 | 0.0001 | 92 | 1219 steps |
+| 50 years | 0.014 | 0.0024 | 201 | 2211 steps |
+| 100 years | 0.127 | 0.0178 | 243 | 4652 steps |
+| 200 years | 0.409 | 0.0434 | 227 | 11460 steps |
+| 200 years, no cyanobacteria | 0.263 | 0.0000 | 257 | 3636 steps |
+
+Food and nitrogen are what an average cell holds. On bare rock the mycelium lives about a thousand steps on the energy it was planted with, so that is the zero of the last column. Two centuries of lichens keep it alive ten times as long, and the same two centuries without the Rain jelly, the only one that fixes nitrogen, a third as long. That is less than on the boulder of 100 years, which has half the food: food without nitrogen does not go far.
+
+How much soil a year of lichen makes, and how much food for a fungus a unit of that soil is, are both plain guesses (`weathering` in `Species`, `FOOD_IN_SOIL` in the idea). The order of the rows is the result, not the numbers in them.
+
+---
+
 ## Adding a new idea
 
-1. Copy an existing `ideas/*` crate.
-2. Depend only on `mycorust-core` (and `rand` if you need a seeded RNG, `rayon` if you run many simulations at once).
+1. Copy an existing crate from `ideas/mycelium/` or `ideas/lichen/`.
+2. Depend only on the engine it is about: `mycorust-mycelium` or `mycorust-lichen` (and `rand` if you need a seeded RNG, `rayon` if you run many simulations at once).
 3. Add the member path to the root `Cargo.toml` workspace list.
 4. Keep the interactive UI out of the experiment — if you need pictures, write SVG/CSV from core state, or drive the existing headless API.
 5. Seed the RNG (`StdRng::seed_from_u64`) so a run can be repeated, and turn on `record_graph` when the question is about the network's shape rather than its living tips.

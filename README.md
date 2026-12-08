@@ -2,16 +2,18 @@
 
 A mycelium/hyphae growth simulation in Rust. Hyphae follow nutrient gradients, branch, form connections (anastomosis), avoid collisions, and leave fading trails. Features advanced network intelligence, weather simulation, adaptive growth, and memory systems.
 
-The growth engine lives in **`mycorust-core`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps the engine for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/`** — see [IDEAS.md](IDEAS.md).
+The growth engine lives in **`mycorust-mycelium`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps both engines for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/mycelium/`** — see [IDEAS.md](IDEAS.md).
+
+A second engine, **`mycorust-lichen`**, grows [lichens](#lichens) on rock: slow crusts, leafy rosettes, beards and jelly lichens that live by the shower, compete for the rock, and die in dirty air. Its experiments live in **`ideas/lichen/`**. Both engines stand on **`mycorust-world`**: the grid, the seasons and weather, and the map files.
 
 **Three ways to play:**
 - **UI Mode**: Interactive visualization using Macroquad (default)
 - **Headless Mode**: HTTP API server for integration with custom visualization tools
-- **Web garden**: a cute in-browser grower in [`web/`](web/), running the same engine as WebAssembly (GitHub Pages via Actions)
+- **Web gardens**: two cute in-browser growers in [`web/`](web/), one for the mycelium and one for the lichens, running the same engines as WebAssembly (GitHub Pages via Actions)
 
-[`web/how-it-works.html`](web/how-it-works.html), published next to the garden, walks through the engine, the transit scenarios, the tools in this repo, and the papers behind them.
+The site opens on a page about the project ([`web/index.html`](web/index.html)) that leads to the two gardens. [`web/how-it-works.html`](web/how-it-works.html), published next to them, walks through both engines, the transit scenarios, the tools in this repo, and the papers behind them.
 
-### Web garden
+### Web gardens
 
 ```bash
 rustup target add wasm32-unknown-unknown   # once
@@ -20,7 +22,12 @@ cd web
 python3 -m http.server 8765
 ```
 
-Open http://localhost:8765 — a spore lands and the mycelium starts growing. Tap to feed it crumbs. Add `?seed=42` to grow the same garden again. Pushing to `main` builds the engine and deploys the page with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
+Open http://localhost:8765 and pick a garden:
+
+- **The mycelium garden** (`mycelium.html`) — a spore lands and the mycelium starts growing. Tap to feed it crumbs.
+- **The lichen garden** (`lichen.html`) — four lichens settle a bare boulder, ten years a second. Tap to sow fragments or to let smoke rise, and make it rain more or less.
+
+Add `?seed=42` to either to grow the same garden again. Pushing to `main` builds the engines and deploys the site with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
 
 ### Prerequisites
 
@@ -45,7 +52,8 @@ Useful flags (after `--`):
 | `--warmup <STEPS>` | Run this many steps before the window opens / the server starts |
 | `--screenshot-after <FRAMES>` | UI only: save a screenshot after this many frames and exit |
 | `--scenario <MAP>` | UI only: grow a transport network between the towns of a map instead of the usual simulation. `MAP` is a built-in map (`tokyo`), a map file, or a picture of a map |
-| `--map-size <CELLS>` | With `--scenario` and a picture: cells along the picture's longer side (default 200) |
+| `--lichen [MAP]` | UI only: grow lichens instead of a mycelium, on a boulder or, with `MAP`, on the land of a map (see [Lichens](#lichens)). `--warmup` then counts days |
+| `--map-size <CELLS>` | With `--scenario` or `--lichen` and a picture: cells along the picture's longer side (default 200) |
 | `--save-map <FILE>` | With `--scenario`: write the map to a map file and exit |
 
 ```bash
@@ -98,7 +106,7 @@ With the default flow, seeds 1 to 8 settle at 1.3–1.6 times the length of the 
 cargo run --release -p mycorust -- --scenario tokyo --seed 1 --warmup 100000
 ```
 
-The same run without a window, as a table: `cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]`. From code it is `mycorust_core::transit` (`Scenario::tokyo()`, `TransitRun`, `TransitNetwork::measures()`). The map itself is [`maps/tokyo.yaml`](maps/tokyo.yaml).
+The same run without a window, as a table: `cargo run -p mycorust-infrastructure --release -- tokyo [seed] [flow]`. From code it is `mycorust_mycelium::transit` (`Scenario::tokyo()`, `TransitRun`, `TransitNetwork::measures()`). The map itself is [`maps/tokyo.yaml`](maps/tokyo.yaml).
 
 **What is approximate:** the map is drawn by hand. The coast is a few dozen straight lines, the mountains are round hills, the towns are a list of 36 cities rather than the paper's food sources, and the railway graph is a simplified reading of today's network. Flow is pushed between towns picked evenly, so Tokyo counts no more than Chichibu. Treat the numbers as a sketch of the paper's comparison, not a reproduction of it.
 
@@ -123,6 +131,53 @@ cargo run --release -p mycorust -- --scenario my-map.png --save-map my-map.yaml
 
 Without railways the panel compares the mycelium with the shortest tree only. Map files also run without a window: `cargo run -p mycorust-infrastructure --release -- maps/island.yaml [seed] [flow]`. [`maps/README.md`](maps/README.md) describes the format, the colours, and what a map does to the mycelium; from code it is `Scenario::from_file`, `Scenario::from_yaml` and `Scenario::to_yaml`.
 
+#### Lichens
+```bash
+cargo run --release -p mycorust -- --lichen                    # a boulder
+cargo run --release -p mycorust -- --lichen tokyo              # the land of a map
+cargo run --release -p mycorust -- --lichen maps/island.png
+# or
+make run-lichen
+make run-lichen-map MAP=tokyo
+```
+
+A lichen is a fungus that keeps an alga or a cyanobacterium inside it and lives on what that partner makes from light. It cannot hold water, so it is alive only while it is wet: rain or dew switches it on, drying switches it off, and it grows at its edge, slowly. The lichen engine (`crates/lichen`) keeps that much:
+
+- **A step is a day.** The sky deals out showers and dewy nights. On a wet day every cell of lichen earns carbon while it is damp and lit, burns some for as long as it is wet, and pays again each time rain wakes it from dry. How long it stays wet depends on the rock under it: open rock dries fast, cracks and hollows hold water.
+- **Growth is at the edge.** Cells of one thallus pass savings to their neighbours, and a cell that has saved the price of a cell takes the bare rock beside it. A cell deep in debt dies and leaves a little soil.
+- **Lichens meet.** Two thalli of one kind grow together into one. Two of different kinds either stop at a line neither crosses, or one grows over the other.
+- **They travel.** A grown thallus sends out fragments, which fall close by with both partners in them, or spores, which go anywhere but have to find the partner where they land. A few arrive from elsewhere each year.
+- **Dirty air** takes away photosynthesis, at a different level for each lichen.
+
+Four invented lichens come with it, one for each way of living the engine tells apart:
+
+| Lichen | Shape and partner | How it lives |
+|--------|-------------------|--------------|
+| Map crust | A crust with a green alga, travelling as spores | Slow, asks for little, and stands sun, drought and dirty air |
+| Sun rosette | Leafy, with a green alga, travelling as fragments | The quickest on rock that holds water, and the readiest to grow over a neighbour |
+| Old beard | A small beard with a green alga, travelling as fragments | Lives on dew more than on rain, on open rock, and dies in dirty air |
+| Rain jelly | A jelly lichen with a cyanobacterium, travelling as fragments | At home in the shade and in long rain, sleeps through dew, and leaves nitrogen behind |
+
+On a **boulder** the window shows one side in the sun and one in the shade, smooth rock and rough, and cracks that stay wet, and each lichen ends up where it does best. On a **map** the water is left out and every town dirties the air around it, so the crust is alone near the towns and the others appear with distance. A cell there stands for a place and not a patch of rock, so cells do not feed each other: read where each lichen lives, not how fast it grew.
+
+| Key | Action |
+|-----|--------|
+| Space | Pause |
+| Up / Down | More / fewer showers a year |
+| Shift+Right / Shift+Left | Faster / slower (about ten years a second at normal speed) |
+| S | Losses on and off: now and then a whole thallus is scraped off by rockfall or a snail |
+| 1–5 | What is drawn under the lichens: the rock, light and wind, the water the rock holds, dirty air, soil |
+| H | Hide or show the lichens |
+| L | Town names, on a map |
+| R | Bare rock again: a new boulder, or the same map |
+| P | Screenshot |
+
+The panel counts, for each lichen, the share of the rock it covers, its thalli, and the width of its largest, and the soil and nitrogen the lichens have made. `--seed` and `--warmup` work as elsewhere, with a warm-up counted in days (`--warmup 36500` opens the window on a boulder a hundred years old).
+
+Six experiments use the engine without a window: what the timing of rain does to a lichen, who wins where two meet, an air-quality map read from which lichens live where, dating a surface by its largest crust, how a spore finds its partner, and a mycelium moving into the soil lichens made of bare rock. Run them with `cargo run --release -p lichen-wetdry` (`-territory`, `-air`, `-dating`, `-partners`, `-soil`), or all of them with `make lichen-ideas`; [IDEAS.md](IDEAS.md#lichen-experiments) has what each one found. From code it is `mycorust_lichen` (`Community`, `Config`, `Surface`, `Climate`, `Species`).
+
+**What is approximate:** everything. The four lichens are invented and are not real species. Their numbers were chosen by hand so that the growth forms keep the order they have in the field (crusts slow and tough, leafy lichens quick and thirsty, cyanobacterial lichens needing liquid water), and nothing is fitted to measurements. A cell has no fixed size and a year of growth is not calibrated to millimetres. Read it as a toy model to experiment with, as with the mycelium.
+
 #### Headless Mode (HTTP API Server)
 Run the simulation without a UI, exposing an HTTP API to access simulation state:
 
@@ -144,11 +199,11 @@ The simulation runs automatically at ~60 FPS in the background. You can access t
 ### Run Tests
 
 ```bash
-# Run all tests (engine, API, wasm wrapper, idea crates)
+# Run all tests (both engines, API, wasm wrapper, idea crates)
 cargo test --workspace
 
 # Run specific test
-cargo test -p mycorust-core test_simulation_creation
+cargo test -p mycorust-mycelium test_simulation_creation
 
 # Run tests with output
 cargo test --workspace -- --nocapture
@@ -156,7 +211,7 @@ cargo test --workspace -- --nocapture
 
 The simulation can be tested without requiring a graphics context, making it CI/CD friendly.
 
-`make fmt`, `make clippy` and `make test` run the same checks as CI. `make bench` times the engine on eight fixed seeds (`crates/mycorust-core/examples/bench.rs`) and prints ms/step and the end state per seed, which is handy for checking that an optimisation did not change behaviour.
+`make fmt`, `make clippy` and `make test` run the same checks as CI. `make bench` times the engine on eight fixed seeds (`crates/mycelium/examples/bench.rs`) and prints ms/step and the end state per seed, which is handy for checking that an optimisation did not change behaviour.
 
 ### Features
 
@@ -586,11 +641,11 @@ await fetch('http://localhost:8080/step?steps=1', { method: 'POST' });
 
 ### Configuration
 
-The simulation uses a `SimulationConfig` struct for all parameters, located in `crates/mycorust-core/src/config.rs`. The app reads `config.yaml` from the working directory (or the file given with `--config`); fields left out keep their defaults. From code, build a custom config:
+The simulation uses a `SimulationConfig` struct for all parameters, located in `crates/mycelium/src/config.rs`. The app reads `config.yaml` from the working directory (or the file given with `--config`); fields left out keep their defaults. From code, build a custom config:
 
 ```rust
-use mycorust_core::config::SimulationConfig;
-use mycorust_core::simulation::Simulation;
+use mycorust_mycelium::config::SimulationConfig;
+use mycorust_mycelium::simulation::Simulation;
 
 let mut config = SimulationConfig::default();
 config.grid_size = 300;  // Larger grid
@@ -778,7 +833,7 @@ The simulation includes a comprehensive test suite that can run without a graphi
 cargo test --workspace
 
 # Run specific test
-cargo test -p mycorust-core test_validation_after_100_iterations
+cargo test -p mycorust-mycelium test_validation_after_100_iterations
 
 # Run tests with output
 cargo test --workspace -- --nocapture
@@ -803,7 +858,8 @@ cargo test --workspace -- --nocapture
 - **Snapshots**: A saved and reloaded simulation continues identically; bad input is rejected
 - **Species, Graph, Grid**: Species stay separate, the recorded graph covers the whole mycelium, flat grids index correctly
 - **API**: `include` parsing, the slim default state and the origin check (in `crates/mycorust`)
-- **Web engine**: the `myco_*` exports the page uses, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
+- **Web engines**: the `myco_*` and `lichen_*` exports the gardens use, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
+- **Lichens**: a day's carbon (a dry day changes nothing, dew wakes an alga but not a cyanobacterium, sheltered rock stays wet longer), growth at the edge, fusion and overgrowth, spores and their partners, dirty air, nitrogen, the census, maps, and that the same seed grows the same boulder (in `crates/lichen`)
 
 ### Notes
 
@@ -819,14 +875,17 @@ cargo test --workspace -- --nocapture
 
 The simulation is a Cargo workspace:
 
-- **`crates/mycorust-core`** — headless engine (`Simulation`, nutrients, weather, `analyze()` metrics). No UI.
+- **`crates/world`** (`mycorust-world`) — what both engines stand on: `Grid<T>`, the seasons and weather, and map files (`Map`).
+- **`crates/mycelium`** (`mycorust-mycelium`) — the headless mycelium engine (`Simulation`, nutrients, `analyze()` metrics, transit scenarios). No UI.
+- **`crates/lichen`** (`mycorust-lichen`) — the headless lichen engine (`Community`, `Surface`, `Climate`, `Species`). No UI.
 - **`crates/mycorust`** — interactive Macroquad app and headless HTTP API.
-- **`crates/mycorust-wasm`** — the engine behind a small C ABI for the page in `web/` (built with `make web`).
-- **`ideas/*`** — small binaries that only depend on the core. Run with `cargo run -p mycorust-climate` (see [IDEAS.md](IDEAS.md)).
+- **`crates/mycorust-wasm`** — both engines behind a small C ABI for the gardens in `web/` (built with `make web`).
+- **`ideas/mycelium/*`** — small binaries that only depend on the mycelium engine. Run with `cargo run -p mycorust-climate` (see [IDEAS.md](IDEAS.md)).
+- **`ideas/lichen/*`** — the same for the lichen engine. Run with `cargo run --release -p lichen-air`. `lichen-soil` uses both engines.
 
-`cargo run -p mycorust` launches the interactive simulator. Plain `cargo build` / `cargo test` cover the app and the core; add `--workspace` for the wasm wrapper and the idea crates.
+`cargo run -p mycorust` launches the interactive simulator. Plain `cargo build` / `cargo test` cover the app and the mycelium engine; add `--workspace` for the world, the lichen engine, the wasm wrapper and the idea crates.
 
-#### Core (`mycorust-core`)
+#### Core (`mycorust-mycelium`)
 - **`simulation/`** — `Simulation` / `SimulationState` and the step, split by concern:
   - **`mod.rs`** — state, construction, the step loop, toggles and stats
   - **`environment.rs`** — nutrients, moisture, light, zones, weather, density map, memory and signal decay
@@ -837,18 +896,38 @@ The simulation is a Cargo workspace:
   - **`snapshot.rs`** — save / load as JSON
   - **`tests.rs`**
 - **`config.rs`** — `SimulationConfig`, `SpeciesConfig`
-- **`grid.rs`** — `Grid<T>`, the flat 2D array behind every field
 - **`graph.rs`** — `MyceliumGraph`, the recorded network
-- **`hypha.rs`**, **`spore.rs`**, **`nutrients.rs`**, **`weather.rs`**, **`types.rs`**
+- **`hypha.rs`**, **`spore.rs`**, **`nutrients.rs`**, **`types.rs`**
 - **`metrics.rs`** — network fragmentation, resilience, shortest paths
-- **`transit/`** — transit scenarios: map files (`map.rs`, reading `maps/*.yaml`), the run in two phases (`mod.rs`), and the tube network with its thinning and measures (`network.rs`)
+- **`transit/`** — transit scenarios: the run in two phases (`mod.rs`), and the tube network with its thinning and measures (`network.rs`). The map is `mycorust_world::Map`, known here as `Scenario`
+
+`Grid`, `Weather`, `Season` and `EnvironmentalStress` are re-exported from the world, so code that uses the engine does not need to name it.
+
+#### World (`mycorust-world`)
+- **`grid.rs`** — `Grid<T>`, the flat 2D array behind every field
+- **`weather.rs`** — `Weather`, `Season`, `EnvironmentalStress`
+- **`map.rs`** — `Map`: reading and writing `maps/*.yaml`, and the built-in Tokyo map
+
+#### Lichens (`mycorust-lichen`)
+- **`community.rs`** — `Community`: the thalli on a surface and the day they live through (earning, sharing, growing, meeting, travelling, dying), `census()`, and `forget_dead()` for a garden left running
+- **`carbon.rs`** — what one day does to one cell of lichen
+- **`sky.rs`** — `Climate` and `Day`: showers and dew by the day
+- **`species.rs`** — `Species` and the four invented lichens
+- **`surface.rs`** — `Surface`: a boulder, or the land of a map with its towns' dirty air
+- **`examples/`** — `growth`, `niches` and `garden`, three small programs that print what the engine does
 
 #### App (`mycorust`)
 - **`visualization.rs`**, **`trails.rs`**, **`controls.rs`**, **`camera.rs`** — UI only (`trails.rs` bakes the fading trails into render-target layers)
 - **`transit_ui.rs`** — the window for `--scenario`
+- **`lichen_ui.rs`** — the window for `--lichen`
 - **`map_image.rs`** — a picture of a map read into a scenario
 - **`api.rs`** — HTTP API for headless mode
 - **`main.rs`** — UI and headless entry points
+
+#### Web (`mycorust-wasm`)
+- **`lib.rs`** — how a page reads the render buffers, shared by both gardens
+- **`mycelium.rs`** — the mycelium garden: the `myco_*` exports
+- **`lichen.rs`** — the lichen garden: the `lichen_*` exports
 
 The `Simulation` struct contains:
 - `state: SimulationState` — All mutable simulation data (nutrients, hyphae, spores, connections, memory, weather, etc.)

@@ -11,8 +11,8 @@ use std::error::Error;
 use std::path::Path;
 
 use image::RgbaImage;
-use mycorust_core::grid::Grid;
-use mycorust_core::transit::{Scenario, Town, GRID_RANGE};
+use mycorust_mycelium::grid::Grid;
+use mycorust_mycelium::transit::{Scenario, Town, GRID_RANGE};
 
 /// File extensions `--scenario` reads as a picture rather than a map file.
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff"];

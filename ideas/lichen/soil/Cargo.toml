@@ -1,0 +1,12 @@
+[package]
+name = "lichen-soil"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Lichens make soil of bare rock, and a mycelium moves in"
+
+[dependencies]
+mycorust-lichen.workspace = true
+mycorust-mycelium.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

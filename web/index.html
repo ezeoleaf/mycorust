@@ -2,86 +2,176 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#15221c" />
-    <title>mycorust — a little fungus</title>
+    <title>mycorust — a fungus and lichens, growing in your browser</title>
     <meta
       name="description"
-      content="Watch a tiny mycelium network grow in your browser. Seasons turn, weather rolls in, tap the soil to feed it crumbs."
+      content="mycorust is a pair of small simulators written in Rust: a mycelium foraging through soil and lichens settling bare rock. Watch either grow in your browser, and read how they work."
     />
+    <script>
+      // The mycelium garden used to be this page: a link to one of its seeds still finds it
+      if (new URLSearchParams(location.search).has("seed")) {
+        location.replace("./mycelium.html" + location.search);
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@500;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./docs.css" />
   </head>
-  <body data-season="spring" data-weather="clear">
-    <div class="grain" aria-hidden="true"></div>
-    <div class="sky-wash" aria-hidden="true"></div>
-
-    <header class="top">
-      <div class="brand">
-        <svg class="mascot" viewBox="0 0 64 64" role="img" aria-label="A round smiling mushroom">
-          <ellipse cx="34" cy="56" rx="14" ry="3.4" fill="#0d1612" opacity="0.38" />
+  <body>
+    <header class="bar">
+      <a class="home" href="./index.html" aria-current="page">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
           <ellipse cx="32" cy="46" rx="11" ry="12" fill="#f4e4c8" />
-          <path
-            d="M12 30c0-14 9-24 20-24s20 10 20 24c0 4-3 6-8 6H20c-5 0-8-2-8-6z"
-            fill="#e07a5f"
-          />
-          <path
-            d="M14 28c2-10 9-18 18-18"
-            fill="none"
-            stroke="#f4e4c8"
-            stroke-opacity="0.35"
-            stroke-width="3"
-            stroke-linecap="round"
-          />
+          <path d="M12 30c0-14 9-24 20-24s20 10 20 24c0 4-3 6-8 6H20c-5 0-8-2-8-6z" fill="#e07a5f" />
           <circle cx="22" cy="22" r="4.2" fill="#f4e4c8" opacity="0.55" />
           <circle cx="38" cy="18" r="2.4" fill="#f4e4c8" opacity="0.45" />
           <circle cx="26" cy="44" r="2.2" fill="#3a2a22" />
           <circle cx="38" cy="44" r="2.2" fill="#3a2a22" />
-          <path
-            d="M27 51c2.4 2.2 7.6 2.2 10 0"
-            fill="none"
-            stroke="#3a2a22"
-            stroke-width="1.8"
-            stroke-linecap="round"
-          />
         </svg>
-        <div>
-          <h1>mycorust</h1>
-          <p class="tagline">
-            a little fungus, growing in your browser ·
-            <a class="how" href="./how-it-works.html">how it works</a>
-          </p>
-        </div>
-      </div>
-      <p class="hint" id="hint">Tap the soil to leave a crumb.</p>
+        mycorust
+      </a>
+      <nav aria-label="This site">
+        <a href="./mycelium.html">The mycelium garden</a>
+        <a href="./lichen.html">The lichen garden</a>
+        <a href="./how-it-works.html">How it works</a>
+        <a href="https://github.com/ezeoleaf/mycorust">GitHub</a>
+      </nav>
     </header>
 
-    <main class="stage">
-      <canvas id="soil" aria-label="Mycelium growing in soil"></canvas>
-      <div class="vignette" aria-hidden="true"></div>
+    <main>
+      <section class="hero">
+        <h1>mycorust</h1>
+        <p class="lead">
+          Two small simulators of slow life, written in Rust. One grows a fungus through soil, the other grows
+          lichens over bare rock. Both run here, in your browser.
+        </p>
+
+        <div class="gardens">
+          <a class="garden" href="./mycelium.html">
+            <img src="./img/garden-mycelium.jpg" alt="Pale threads of mycelium branching and looping over dark green soil, with grey crumbs of food scattered about" width="900" height="585" />
+            <div>
+              <h2>The mycelium garden</h2>
+              <p>
+                A spore lands and a fungus grows from it: threads that feel their way to food, branch, join up
+                and fruit, through rain, sun and the turning seasons. Feed it crumbs and change its weather.
+              </p>
+              <span class="go">Grow a fungus →</span>
+            </div>
+          </a>
+          <a class="garden" href="./lichen.html">
+            <img src="./img/garden-lichen.jpg" alt="A grey boulder seen from above, patched with a dark green, a pale blue-green, an orange and several yellow-green lichens" width="1200" height="780" />
+            <div>
+              <h2>The lichen garden</h2>
+              <p>
+                Four lichens settle a bare boulder, ten years a second. Sow fragments of your own, make it rain
+                more or less, and let smoke rise to see who stands it.
+              </p>
+              <span class="go">Settle a rock →</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section id="about">
+        <h2>What it is</h2>
+        <p>
+          mycorust began as a simulator of a mycelium, the body of a fungus: threads called hyphae that grow only
+          at their tips. In the engine each tip forages through soil for sugar and nitrogen, branches, fuses with
+          tips it meets, and so builds a network that food moves along. Weather and seasons speed it up and slow
+          it down.
+        </p>
+        <p>
+          A second engine grows lichens. A lichen is a fungus too, but one that keeps an alga or a cyanobacterium
+          inside it and lives in the open on what that partner makes from light. It is alive only while it is wet,
+          grows at its edge by a few millimetres a year, pushes against its neighbours for the rock, and dies in
+          dirty air.
+        </p>
+        <p>
+          Both are a handful of simple rules on a square grid, stepped forward in time. Nothing is drawn by hand:
+          the shape of a colony and the order in which lichens take a rock come out of the rules, and the same
+          seed grows the same garden again.
+        </p>
+        <div class="aside">
+          <p>
+            <b>What it is not.</b> The rules are inspired by how fungi and lichens live, and the numbers were
+            chosen by hand until things looked and behaved plausibly. Nothing is fitted to measurements, so read it
+            as a toy model to play and experiment with, not as a prediction of any real fungus or lichen.
+          </p>
+        </div>
+      </section>
+
+      <section id="more">
+        <h2>More than the gardens</h2>
+        <p>
+          The gardens are the two engines compiled to WebAssembly. The repo runs the same engines in other ways:
+        </p>
+
+        <figure class="wide pair">
+          <div>
+            <img src="./img/tokyo-settled.jpg" alt="A map of the Kanto plain with a network of yellow tubes joining 36 towns, thicker on the trunk routes, and a table comparing it with the railways and the shortest tree" width="1180" height="800" loading="lazy" />
+            <figcaption>
+              The Tokyo experiment: a mycelium is given food where the towns around Tokyo are, and the network it
+              settles into is compared with the railways.
+            </figcaption>
+          </div>
+          <div>
+            <img src="./img/lichen-tokyo.jpg" alt="The Kanto plain with its towns marked, the plain around them yellow-green with patches of grey, and orange and pale blue-green areas further from the towns" width="1180" height="800" loading="lazy" />
+            <figcaption>
+              Lichens on the same map, where every town dirties the air around it: only the crust lives near
+              the towns.
+            </figcaption>
+          </div>
+        </figure>
+
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>What</th><th>What it is for</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A desktop window</td><td>Watch and poke a colony or a boulder at full size, with heatmaps of what lies under it.</td></tr>
+              <tr><td>The Tokyo experiment</td><td>A well-known slime mould experiment, played with the mycelium: it explores a map, then draws back to a network of tubes between the towns.</td></tr>
+              <tr><td>Maps of your own</td><td>The same experiment, and the lichens, on a map written as a file or drawn as a picture.</td></tr>
+              <tr><td>An HTTP server</td><td>The mycelium engine behind an API, for a front end of your own.</td></tr>
+              <tr><td>Sixteen experiments</td><td>Short programs that each ask one question: ten of the mycelium, from droughts to drawings and sound, and six of the lichens, from dating a rock to reading the air off a map.</td></tr>
+              <tr><td>Two libraries</td><td>The engines with no window attached, to build on.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <a href="./how-it-works.html">How it works</a> goes through all of it: the rules of both engines, the
+          experiments and what they found, where things are in the code, and the papers the questions come from.
+        </p>
+      </section>
+
+      <section id="run">
+        <h2>Run it yourself</h2>
+        <p>It needs a <a href="https://rustup.rs">Rust toolchain</a>.</p>
+        <pre><code>git clone https://github.com/ezeoleaf/mycorust
+cd mycorust
+
+make run-release                     <span class="note"># a mycelium, in a window</span>
+make run-tokyo                       <span class="note"># the Tokyo experiment</span>
+make run-map MAP=maps/island.png     <span class="note"># the same on a map of your own</span>
+make run-lichen                      <span class="note"># lichens on a boulder</span>
+make run-lichen-map MAP=tokyo        <span class="note"># lichens on the land of a map</span>
+make web                             <span class="note"># the engines, built for this site</span></code></pre>
+        <div class="buttons">
+          <a class="button primary" href="./how-it-works.html">How it works</a>
+          <a class="button" href="https://github.com/ezeoleaf/mycorust">Source on GitHub</a>
+        </div>
+      </section>
     </main>
 
-    <footer class="dock">
-      <div class="pills" aria-live="polite">
-        <button type="button" class="pill" id="stat-season" title="Peek at the next season">spring</button>
-        <span class="pill" id="stat-weather">clear</span>
-        <span class="pill" id="stat-tips">tips 0</span>
-        <span class="pill" id="stat-mush">sprouts 0</span>
-        <span class="pill" id="stat-mood">waking up</span>
-      </div>
-      <div class="actions">
-        <button type="button" id="btn-feed" class="btn primary">feed</button>
-        <button type="button" id="btn-sky" class="btn">sky</button>
-        <button type="button" id="btn-pause" class="btn">pause</button>
-        <button type="button" id="btn-reset" class="btn">new spore</button>
-      </div>
+    <footer>
+      mycorust is open source: <a href="https://github.com/ezeoleaf/mycorust">github.com/ezeoleaf/mycorust</a>.
+      The pictures of the gardens were taken from the gardens themselves.
     </footer>
-
-    <script src="./sim.js"></script>
   </body>
 </html>

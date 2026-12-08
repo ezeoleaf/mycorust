@@ -8,7 +8,7 @@
 use macroquad::prelude::*;
 
 use crate::visualization::{species_color, trail_fade, TRAIL_ALPHA_THRESHOLD};
-use mycorust_core::simulation::Simulation;
+use mycorust_mycelium::simulation::Simulation;
 
 pub const TRAIL_THICKNESS: f32 = 1.5;
 

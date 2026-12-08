@@ -1,0 +1,11 @@
+[package]
+name = "mycorust-benchmark"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Mycelium network intelligence benchmark"
+
+[dependencies]
+mycorust-mycelium.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

@@ -1,21 +1,29 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/mycorust-core",
+    "crates/world",
+    "crates/mycelium",
+    "crates/lichen",
     "crates/mycorust",
     "crates/mycorust-wasm",
-    "ideas/climate",
-    "ideas/routing",
-    "ideas/compression",
-    "ideas/generative",
-    "ideas/benchmark",
-    "ideas/infrastructure",
-    "ideas/materials",
-    "ideas/ethics",
-    "ideas/sound",
-    "ideas/evolution",
+    "ideas/mycelium/climate",
+    "ideas/mycelium/routing",
+    "ideas/mycelium/compression",
+    "ideas/mycelium/generative",
+    "ideas/mycelium/benchmark",
+    "ideas/mycelium/infrastructure",
+    "ideas/mycelium/materials",
+    "ideas/mycelium/ethics",
+    "ideas/mycelium/sound",
+    "ideas/mycelium/evolution",
+    "ideas/lichen/wetdry",
+    "ideas/lichen/territory",
+    "ideas/lichen/air",
+    "ideas/lichen/dating",
+    "ideas/lichen/partners",
+    "ideas/lichen/soil",
 ]
-default-members = ["crates/mycorust", "crates/mycorust-core"]
+default-members = ["crates/mycorust", "crates/mycelium"]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,7 +32,9 @@ authors = ["ezeoleaf"]
 license = "MIT"
 
 [workspace.dependencies]
-mycorust-core = { path = "crates/mycorust-core" }
+mycorust-world = { path = "crates/world" }
+mycorust-mycelium = { path = "crates/mycelium" }
+mycorust-lichen = { path = "crates/lichen" }
 # `std`-free by default so the core also builds for wasm32-unknown-unknown.
 rand = { version = "0.8", default-features = false }
 rayon = "1.8"

@@ -4,12 +4,13 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "The mycorust engine behind a C ABI, compiled to WebAssembly for the web demo"
+description = "The mycorust engines behind a C ABI, compiled to WebAssembly for the gardens on the web"
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-mycorust-core.workspace = true
+mycorust-lichen.workspace = true
+mycorust-mycelium.workspace = true
 # No `std` feature: wasm32-unknown-unknown has no entropy source, the page supplies the seed.
 rand = { workspace = true, features = ["std_rng"] }

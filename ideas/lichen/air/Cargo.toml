@@ -1,0 +1,12 @@
+[package]
+name = "lichen-air"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Towns as sources of dirty air on a map, read from the lichens around them"
+
+[dependencies]
+mycorust-lichen.workspace = true
+mycorust-world.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

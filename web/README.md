@@ -1,12 +1,19 @@
 # mycorust on the web
 
-A cozy in-browser mycelium garden. Open the page and a spore drifts down, germinates, and starts exploring. Tap the soil to leave sugar crumbs. Seasons turn on their own; weather (rain, sun, warm, cold, snow) changes the light, the soil, and how fast the network grows. Use **sky** to push the weather to something else for a while, and the season pill to skip to the next season.
+Four pages, served as plain files:
 
-The garden is the real engine: `crates/mycorust-wasm` wraps `mycorust-core` in a small C ABI (`myco_*`, no wasm-bindgen) and `sim.js` only draws what it reads out of the module's memory and passes on taps. The same seed grows the same garden: add `?seed=42` to the URL.
+- **`index.html`**, the home page: what the project is, and the way into the two gardens.
+- **`mycelium.html`**, the mycelium garden. A spore drifts down, germinates, and starts exploring. Tap the soil to leave sugar crumbs. Seasons turn on their own; weather (rain, sun, warm, cold, snow) changes the light, the soil, and how fast the network grows. Use **sky** to push the weather to something else for a while, and the season pill to skip to the next season.
+- **`lichen.html`**, the lichen garden. Four lichens settle a bare boulder, ten years a second. Pick a lichen and tap the rock to sow fragments of it, or pick **smoke** and tap to dirty the air around a spot. **wetter** and **drier** change how many showers fall in a year, and **under** shows the light, the water or the soil beneath the lichens.
+- **`how-it-works.html`**, a page on the rules of both engines, the Tokyo experiment, maps of your own, the tools in the repo and the papers behind them.
+
+The gardens are the real engines: `crates/mycorust-wasm` wraps `mycorust-mycelium` and `mycorust-lichen` in a small C ABI (`myco_*` and `lichen_*`, no wasm-bindgen), built into one `mycorust.wasm`. `mycelium.js` and `lichen.js` only draw what they read out of the module's memory and pass on taps. The same seed grows the same garden: add `?seed=42` to the URL of either.
+
+The gardens share `styles.css`; the home page and `how-it-works.html` are plain HTML with a stylesheet of their own (`docs.css`) and the pictures in `img/`. The mycelium garden used to be `index.html`, so the home page sends a link with a `?seed=` on to `mycelium.html`.
 
 ## Build
 
-The page needs `mycorust.wasm` next to `index.html`. It is not checked in; from the repo root:
+The gardens need `mycorust.wasm` next to their pages. It is not checked in; from the repo root:
 
 ```bash
 rustup target add wasm32-unknown-unknown   # once
@@ -20,11 +27,11 @@ cd web
 python3 -m http.server 8765
 ```
 
-Then open http://localhost:8765 (the engine is fetched, so opening `index.html` from disk does not work).
+Then open http://localhost:8765 (the engines are fetched, so opening a garden from disk does not work).
 
 ## GitHub Pages
 
-The workflow in `.github/workflows/pages.yml` builds the engine and uploads this folder on every push to `main` that touches `web/`, the engine crates, or the build files.
+The workflow in `.github/workflows/pages.yml` builds the engines and uploads this folder on every push to `main` that touches `web/`, the engine crates, or the build files.
 
 In the GitHub repo:
 

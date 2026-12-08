@@ -1,0 +1,12 @@
+[package]
+name = "mycorust-evolution"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Evolutionary sandbox over mycelium growth strategies"
+
+[dependencies]
+mycorust-mycelium.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }
+rayon.workspace = true

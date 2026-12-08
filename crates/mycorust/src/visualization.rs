@@ -1,12 +1,12 @@
 use macroquad::prelude::*;
 
 use crate::controls::get_controls_text;
-use mycorust_core::config::SimulationConfig;
-use mycorust_core::grid::Grid;
-use mycorust_core::hypha::Hypha;
-use mycorust_core::nutrients::NutrientGrid;
-use mycorust_core::simulation::{light_growth_factor, moisture_growth_factor, Simulation};
-use mycorust_core::types::{Connection, FruitBody, Zone, ZoneType};
+use mycorust_mycelium::config::SimulationConfig;
+use mycorust_mycelium::grid::Grid;
+use mycorust_mycelium::hypha::Hypha;
+use mycorust_mycelium::nutrients::NutrientGrid;
+use mycorust_mycelium::simulation::{light_growth_factor, moisture_growth_factor, Simulation};
+use mycorust_mycelium::types::{Connection, FruitBody, Zone, ZoneType};
 
 /// One texel per grid cell, drawn as a single quad instead of a rectangle per cell.
 pub struct GridTexture {

@@ -20,6 +20,15 @@ MAP ?= maps/island.yaml
 run-map:
 	cargo run --release -p mycorust -- --scenario $(MAP)
 
+# Lichens instead of a mycelium, on a boulder made for them
+run-lichen:
+	cargo run --release -p mycorust -- --lichen
+
+# The same on the land of a map, where every town dirties the air
+#   make run-lichen-map MAP=tokyo
+run-lichen-map:
+	cargo run --release -p mycorust -- --lichen $(MAP)
+
 run-headless:
 	cargo run -p mycorust --no-default-features -- --headless
 
@@ -39,9 +48,15 @@ test:
 	cargo test --workspace
 
 bench:
-	cargo run --release -p mycorust-core --example bench
+	cargo run --release -p mycorust-mycelium --example bench
 
-# The engine for the page in web/. Asks rustup for the compiler, as the wasm
+# The six lichen experiments, one after the other (see IDEAS.md)
+lichen-ideas:
+	for idea in wetdry territory air dating partners soil; do \
+		cargo run --release -p lichen-$$idea || exit 1; \
+	done
+
+# The engines for the gardens in web/. Asks rustup for the compiler, as the wasm
 # target is a rustup component: rustup target add wasm32-unknown-unknown
 .PHONY: web
 web:

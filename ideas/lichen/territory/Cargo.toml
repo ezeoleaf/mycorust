@@ -1,0 +1,11 @@
+[package]
+name = "lichen-territory"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Lichens meeting on a rock: who grows over whom, and where they stop"
+
+[dependencies]
+mycorust-lichen.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

@@ -32,7 +32,7 @@ impl Camera {
         1.0
     }
 
-    pub fn new(enabled: bool, config: &mycorust_core::config::SimulationConfig) -> Self {
+    pub fn new(enabled: bool, config: &mycorust_mycelium::config::SimulationConfig) -> Self {
         // Center camera on the grid
         // Grid goes from (0, 0) to (grid_size * cell_size, grid_size * cell_size)
         // So center is at (grid_size * cell_size / 2, grid_size * cell_size / 2)
@@ -66,7 +66,7 @@ impl Camera {
     }
 
     /// Reset camera to default position and zoom (centered on grid, grid filling screen)
-    pub fn reset(&mut self, config: &mycorust_core::config::SimulationConfig) {
+    pub fn reset(&mut self, config: &mycorust_mycelium::config::SimulationConfig) {
         let grid_size = config.grid_size;
         let cell_size = config.cell_size;
         let grid_center_x = (grid_size as f32 * cell_size) / 2.0;
@@ -145,7 +145,7 @@ impl Camera {
 
     /// Update camera based on input
     /// Only processes input if camera is enabled
-    pub fn update(&mut self, config: &mycorust_core::config::SimulationConfig) {
+    pub fn update(&mut self, config: &mycorust_mycelium::config::SimulationConfig) {
         // Don't process input if camera is disabled
         if !self.enabled {
             return;
