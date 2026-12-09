@@ -8,6 +8,7 @@ on:
       - "crates/world/**"
       - "crates/mycelium/**"
       - "crates/lichen/**"
+      - "crates/cordyceps/**"
       - "crates/mycorust-wasm/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -25,10 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,5 +39,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+          # A run that is run again keeps the artifacts of its earlier
+          # attempts, and the deploy refuses to choose between two of a name
+          name: github-pages-${{ github.run_attempt }}
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

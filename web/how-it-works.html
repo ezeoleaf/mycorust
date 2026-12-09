@@ -7,7 +7,7 @@
     <title>How mycorust works</title>
     <meta
       name="description"
-      content="How the mycorust mycelium simulator works: the engine's rules, the Tokyo railway experiment, running it on your own map, the lichen engine, the tools in the repo, and the papers behind them."
+      content="How the mycorust mycelium simulator works: the engine's rules, the Tokyo railway experiment, running it on your own map, the lichen and cordyceps engines, the tools in the repo, and the papers behind them."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -38,6 +38,7 @@
         <a href="#tokyo">Tokyo</a>
         <a href="#maps">Your own map</a>
         <a href="#lichens">Lichens</a>
+        <a href="#cordyceps">Cordyceps</a>
         <a href="#tools">Tools</a>
         <a href="#code">Code</a>
         <a href="#papers">Papers</a>
@@ -51,12 +52,14 @@
           mycorust is a small simulator of a growing fungus, written in Rust. Hyphal tips forage through soil for
           sugar and nitrogen, branch, join up into a network, and fruit. The same engine runs a desktop window, an
           HTTP server, the <a href="./mycelium.html">mycelium garden</a> on this site, and an experiment in which the
-          mycelium lays out a railway network. Beside it lives a second, smaller engine that grows
-          <a href="#lichens">lichens</a> on rock, with a <a href="./lichen.html">garden</a> of its own.
+          mycelium lays out a railway network. Beside it live two smaller engines, each with a garden of its own:
+          one grows <a href="#lichens">lichens</a> on <a href="./lichen.html">rock</a>, the other follows an
+          <a href="./cordyceps.html">ant colony</a> with <a href="#cordyceps">cordyceps</a> in it.
         </p>
         <div class="buttons">
           <a class="button primary" href="./mycelium.html">Watch a fungus grow</a>
           <a class="button" href="./lichen.html">Watch lichens settle a rock</a>
+          <a class="button" href="./cordyceps.html">Watch a fungus take an ant</a>
           <a class="button" href="https://github.com/ezeoleaf/mycorust">Source on GitHub</a>
         </div>
         <div class="aside">
@@ -638,6 +641,142 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
         </p>
       </section>
 
+      <section id="cordyceps">
+        <h2>Cordyceps</h2>
+        <p>
+          The third engine is not about a fungus alone. It follows an ant colony with a fungus in it: the one that
+          grows inside a forager, drives her out of the colony's way on her last morning, has her bite a leaf, and
+          grows a stalk out of her head that sheds spores on the ants that walk below.
+        </p>
+        <pre><code>cargo run --release -p mycorust -- --cordyceps                <span class="note"># the window</span>
+cargo run --release -p mycorust-cordyceps --example garden    <span class="note"># counts only</span></code></pre>
+
+        <figure class="wide pair">
+          <div>
+            <img src="./img/cordyceps-window.jpg" alt="A forest floor seen from above with a nest in the middle and four pale trails from it to green patches of food, ants as small dots, and violet patches around pale yellow diamonds beside one of the trails; next to it a panel that counts the ants and the dead" width="1180" height="800" loading="lazy" />
+            <figcaption>A colony late in its first year (<code>--cordyceps --seed 8 --warmup 300</code>). The diamonds are dead ants with a ripe stalk, the violet around them the spores they shed, most of them beside one trail. Of the 25 dead that hang, another fungus has taken 14.</figcaption>
+          </div>
+          <div>
+            <img src="./img/cordyceps-later.jpg" alt="Another forest floor with a nest and four trails, and many small pale blue squares scattered around the nest, with only two yellow diamonds left; the panel counts 81 dead ants on leaves, 67 of them taken by another fungus" width="1180" height="800" loading="lazy" />
+            <figcaption>Another forest two years on (<code>--cordyceps --seed 3 --warmup 800</code>). The small squares around the nest are what a wave leaves behind: 81 dead ants, 67 of them overgrown by another fungus, and two ripe stalks.</figcaption>
+          </div>
+        </figure>
+        <div class="aside">
+          <p>
+            <b>The name.</b> Cordyceps is the everyday name, and the one used here. The fungus of the "zombie
+            ants" is <i>Ophiocordyceps unilateralis</i> and its relatives: Petch named the genus
+            <i>Ophiocordyceps</i> in 1931, and <a href="#sung2007">Sung et al. (2007)</a> brought it back when they
+            split the old genus <i>Cordyceps</i> by descent.
+          </p>
+        </div>
+
+        <h3>One day</h3>
+        <p>
+          The floor is a square of forest seen from above, in cells of 25 cm: thickets where the air stays damp,
+          open spots where it dries, a nest in the middle and a few trees with food. Most of the colony is a
+          number, the workers in the nest. The foragers are followed one by one. A day is 72 steps, and a forager
+          walks one cell in a step.
+        </p>
+        <ul>
+          <li><b>Foraging.</b> A rested forager leaves the nest, along a trail if one starts there, and searches. With food she walks home in a straight line and leaves a trail that fades by the day; without, she gives up and walks home anyway.</li>
+          <li><b>The nest.</b> The colony eats what was carried home, raises new workers while there is food and room, loses its old ones, and sends out new foragers to keep a fifth of the colony outside.</li>
+          <li><b>Catching it.</b> Under a ripe stalk there are spores on the ground. A forager who crosses such a cell may catch one, the likelier the more lie there. Nothing passes from ant to ant, in the nest or out of it.</li>
+          <li><b>Her last day.</b> About three weeks later the fungus kills her. That morning it takes her off her way for 3 m of wandering, and at noon she bites the underside of a leaf, 25 cm up, and dies there.</li>
+          <li><b>The stalk.</b> It needs two weeks of damp air to grow. Once ripe it sheds a few spores on every damp night for eight months, on the ground below: on a wider patch the higher the ant hangs, and thinner for it. Spores on the ground last a few days.</li>
+        </ul>
+
+        <h3>What becomes of a dead ant</h3>
+        <p>
+          Most dead ants never shed a spore. What stops them is where this engine leans hardest on the field, and
+          in one place on a guess, so each rule is given with where it is from.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>In the engine</th><th>Where it is from</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>An ant the fungus kills in the nest is carried out, and nothing grows from her.</td><td>Of 28 fresh dead ants kept in nest material for ten days, none grew a stalk (<a href="#loreto2014">Loreto et al., 2014</a>).</td></tr>
+              <tr><td>On the ground a dead ant is gone in a day or two. The risk falls off within a few centimetres of height.</td><td>Of 16 dead ants moved to the forest floor, 14 were gone within a day (<a href="#andersen2009">Andersen et al., 2009</a>). How fast the risk falls with height is a guess.</td></tr>
+              <tr><td>The air gets drier with every metre, and a stalk that goes three weeks without damp air dries out.</td><td>Of 7 dead ants moved up to the canopy, none grew a normal stalk (<a href="#andersen2009">Andersen et al., 2009</a>). The numbers are chosen by hand.</td></tr>
+              <tr><td>She bites at noon, 25 cm up, within 3 m of where she was.</td><td>25.20 ± 2.46 cm in a Thai forest (<a href="#andersen2009">Andersen et al., 2009</a>); bites around solar noon and within 3 m of where the ant was first seen (<a href="#hughes2011">Hughes et al., 2011</a>).</td></tr>
+              <tr><td>Another fungus may grow over a dead ant on any day, a tenth as often once her stalk is ripe. That ends the one inside her.</td><td>More than half the dead ants of five Brazilian graveyards were overgrown; the model fitted to those counts has a chance of 0.55 for a growing stalk against 0.057 for a ripe one (<a href="#andersen2012">Andersen et al., 2012</a>).</td></tr>
+              <tr><td>The more dead ants hang within 2 m, the sooner another fungus finds one of them.</td><td>A guess of this model, from no paper. The balance between the colony and the fungus rests on it: see the last experiment.</td></tr>
+              <tr><td>Three weeks from the spore to the bite; eight months of shedding.</td><td>Chosen by hand. Ants infected in the laboratory, of another species, bit 15 to 39 days later (<a href="#fredericksen2017">Fredericksen et al., 2017</a>). That a stalk sheds in small bouts over a long time is argued in <a href="#andersen2012">Andersen et al. (2012)</a>, which does not say for how long.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>The garden on this site</h3>
+        <p>
+          <a href="./cordyceps.html">The cordyceps garden</a> is such a forest, 24 m across, with one colony in
+          it. It opens on a colony that has foraged for 40 days, with five dead ants with ripe stalks hung beside
+          its busiest trails, and two spores a year arrive from elsewhere as in the engine. Time goes at a day in
+          three seconds, to watch the ants walk, at four days a second, or at a year in eight seconds. A tap hangs
+          another dead ant with a ripe stalk, or puts food down, in up to eight places and not on the doorstep of
+          the nest; a tap on food takes it away. The rain can be set anywhere from 40 to 330 rainy days a year,
+          and what lies under the ants can be shown: the undergrowth that keeps the air damp, the spores on the
+          ground, or the trails.
+        </p>
+        <p>
+          The dead are marked by what has become of them: a stalk growing, a ripe one, one that another fungus
+          has grown over, and a husk with nothing alive in it. What to expect is a wave of them in the first
+          months, and after that it depends on the forest. Of two watched for ten years, one went quiet after
+          three years, with the fungus back briefly now and then, and the other kept having waves to the end. In
+          both the colony stayed between 493 and 499 ants once its nest was full.
+        </p>
+        <p>
+          The window (<code>--cordyceps</code>, or <code>make run-cordyceps</code>) opens on the same kind of
+          forest and draws it the same way, with a panel beside it that counts the foragers by what they are
+          doing, the dead by what has become of them, and what has happened since the forest began.
+          <kbd>Up</kbd> and <kbd>Down</kbd> change the rain, <kbd>Shift</kbd> with the arrows the speed, from a
+          day in four seconds to about 250 days a second, <kbd>1</kbd> to <kbd>4</kbd> what is shown under the
+          ants. A click hangs a dead ant, a right click puts food down or takes it away, and <kbd>R</kbd> starts
+          another forest. <code>--warmup</code> counts days.
+        </p>
+
+        <h3>Five experiments</h3>
+        <p>
+          Each is a short program that prints a table, in
+          <a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas/cordyceps"><code>ideas/cordyceps/</code></a>,
+          with the results and the field figures written up in
+          <a href="https://github.com/ezeoleaf/mycorust/blob/main/IDEAS.md#cordyceps-experiments"><code>IDEAS.md</code></a>.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>Run with <code>cargo run --release -p …</code></th><th>The question</th><th>What the model says</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>cordyceps-graveyards</code></td><td>Where do the dead end up?</td><td>Together: over 20 years half of them die over a twentieth to a tenth of the floor, 2 m from a trail on average, in a ring round the nest. Far thinner than a real graveyard, which has up to 26 to the square metre (<a href="#pontoppidan2009">Pontoppidan et al., 2009</a>); here the fullest square metre held ten.</td></tr>
+              <tr><td><code>cordyceps-home</code></td><td>Why not let the ant die at home?</td><td>A fungus that only kills goes no further than its first ants: they die in the nest or on the ground and no stalk gets ripe. This follows from the rules above. How far she walks before she bites is not a rule, and the model finds no use in it: an ant that bites where she stands infects the most.</td></tr>
+              <tr><td><code>cordyceps-height</code></td><td>Why 25 cm?</td><td>The model has a floor and a ceiling, both put in by hand, and nothing between: from 25 cm to 2 m the fungus does equally well. No dead ants were found above 2 m in the Thai survey (<a href="#pontoppidan2009">Pontoppidan et al., 2009</a>).</td></tr>
+              <tr><td><code>cordyceps-chronic</code></td><td>Does the fungus stay with a colony without killing it?</td><td>No colony of 12 dies in 20 years or falls below 488 ants of 500. But the fungus comes in waves, with no dead ant in more than half the months, where four Brazilian colonies lost ants nearly every month (<a href="#loreto2014">Loreto et al., 2014</a>). A stalk that sheds everything in one month kills more than twice as many ants and is gone three times as soon.</td></tr>
+              <tr><td><code>cordyceps-hyper</code></td><td>What does the fungus that grows over the dead do to the one in the ants?</td><td>It holds it down more than anything else: without it the dead go from 37 a year to 732. At the usual setting 71% of the dead that hang are overgrown and 14% ripe, against 55% and 6.5% in the field (<a href="#andersen2012">Andersen et al., 2012</a>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="aside">
+          <p>
+            <b>What is approximate.</b> All of it, and more than for the other two engines, because here the
+            model is set beside field counts. The numbers were chosen by hand so that the fungus comes back to a
+            colony year after year without emptying it. Nothing is fitted. The colony is one nest of 500 ants on
+            24 m of floor; the ants of the Thai studies nest in the canopy and those of the Brazilian ones on the
+            ground, and the engine takes the nest from one and the height of the bite from the other.
+          </p>
+          <p>
+            Two things the model gets wrong are worth knowing before reading anything into it. The fungus does
+            not hold on in one colony by itself: given once, it is gone from nearly every forest within ten
+            years, and it is there year after year only because two spores a year arrive from elsewhere. And it
+            comes in waves, not as the steady small loss the field studies describe.
+          </p>
+          <p>
+            Every figure given here as found in the field was checked against the full text of the paper it is
+            from.
+          </p>
+        </div>
+      </section>
+
       <section id="tools">
         <h2>The tools</h2>
         <div class="table">
@@ -662,14 +801,19 @@ cargo run --release -p mycorust -- --lichen tokyo    <span class="note"># the la
                 <td>The lichen engine in a window: a boulder, or the land of a map. Change the rain, switch losses on and off, and look at the light, water, air and soil under the lichens. On a map, <kbd>A</kbd> and <kbd>F</kbd> switch the smoke of the towns and the ammonia of the farms off and on.</td>
               </tr>
               <tr>
+                <td>Cordyceps</td>
+                <td><code>… -- --cordyceps</code></td>
+                <td>The cordyceps engine in a window: an ant colony on a forest floor, with the fungus in it. Change the rain, hang dead ants, move the food, and look at the damp, the spores and the trails under the ants.</td>
+              </tr>
+              <tr>
                 <td>The HTTP server</td>
                 <td><code>cargo run -p mycorust --no-default-features -- --headless</code></td>
                 <td>The engine behind an API for your own front end: <code>/state</code>, <code>/stats</code>, <code>/step</code>, <code>/pause</code>, <code>/reset</code>, <code>/config</code>, <code>/graph</code>, <code>/snapshot</code>.</td>
               </tr>
               <tr>
                 <td>The gardens</td>
-                <td><a href="./mycelium.html">the mycelium</a> and <a href="./lichen.html">the lichens</a> on this site, or <code>make web</code></td>
-                <td>Both engines compiled to WebAssembly, each drawn by a page of plain JavaScript.</td>
+                <td><a href="./mycelium.html">the mycelium</a>, <a href="./lichen.html">the lichens</a> and <a href="./cordyceps.html">the cordyceps</a> on this site, or <code>make web</code></td>
+                <td>The three engines compiled to WebAssembly, each drawn by a page of plain JavaScript.</td>
               </tr>
               <tr>
                 <td>Replays</td>
@@ -752,12 +896,13 @@ let measures = run.network.as_ref().map(|network| network.measures());</code></p
               <tr><td>&nbsp;&nbsp;<code>src/graph.rs</code>, <code>metrics.rs</code></td><td>The recorded network, and the measures of a colony.</td></tr>
               <tr><td>&nbsp;&nbsp;<code>src/transit/</code></td><td>Transit scenarios: <code>mod.rs</code> runs the two phases, <code>network.rs</code> is the tube model and its measures.</td></tr>
               <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/lichen"><code>crates/lichen</code></a></td><td>The lichen engine: <code>community.rs</code> (the thalli and their day), <code>carbon.rs</code> (a cell's accounts), <code>sky.rs</code> (showers and dew), <code>species.rs</code> (the four lichens), <code>surface.rs</code> (boulders and maps).</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/world"><code>crates/world</code></a></td><td>What both engines stand on: the grid (<code>grid.rs</code>), seasons and weather (<code>weather.rs</code>), and map files (<code>map.rs</code>).</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust"><code>crates/mycorust</code></a></td><td>The app: the window (<code>visualization.rs</code>, <code>controls.rs</code>, <code>trails.rs</code>), the transit window (<code>transit_ui.rs</code>), the lichen window (<code>lichen_ui.rs</code>), pictures read as maps (<code>map_image.rs</code>), and the HTTP server (<code>api.rs</code>).</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust-wasm"><code>crates/mycorust-wasm</code></a></td><td>Both engines behind a handful of plain C functions, for the browser: <code>mycelium.rs</code> and <code>lichen.rs</code>.</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/web"><code>web/</code></a></td><td>This site: the home page (<code>index.html</code>), the mycelium garden (<code>mycelium.html</code>, <code>mycelium.js</code>), the lichen garden (<code>lichen.html</code>, <code>lichen.js</code>) and this page.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/cordyceps"><code>crates/cordyceps</code></a></td><td>The cordyceps engine: <code>forest.rs</code> (the colony, the dead and their day), <code>colony.rs</code> (the ants), <code>strain.rs</code> (the fungus), <code>cadaver.rs</code> (a dead ant and her stalk), <code>floor.rs</code> (the ground), <code>sky.rs</code> (rain and damp air).</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/world"><code>crates/world</code></a></td><td>What the engines stand on: the grid (<code>grid.rs</code>), seasons and weather (<code>weather.rs</code>), and map files (<code>map.rs</code>).</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust"><code>crates/mycorust</code></a></td><td>The app: the window (<code>visualization.rs</code>, <code>controls.rs</code>, <code>trails.rs</code>), the transit window (<code>transit_ui.rs</code>), the lichen window (<code>lichen_ui.rs</code>), the cordyceps window (<code>cordyceps_ui.rs</code>), pictures read as maps (<code>map_image.rs</code>), and the HTTP server (<code>api.rs</code>).</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/crates/mycorust-wasm"><code>crates/mycorust-wasm</code></a></td><td>The engines behind a handful of plain C functions, for the browser: <code>mycelium.rs</code>, <code>lichen.rs</code> and <code>cordyceps.rs</code>.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/web"><code>web/</code></a></td><td>This site: the home page (<code>index.html</code>), the mycelium garden (<code>mycelium.html</code>, <code>mycelium.js</code>), the lichen garden (<code>lichen.html</code>, <code>lichen.js</code>), the cordyceps garden (<code>cordyceps.html</code>, <code>cordyceps.js</code>) and this page.</td></tr>
               <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/maps"><code>maps/</code></a></td><td>Map files and pictures, and a description of the format.</td></tr>
-              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a></td><td>The experiments: ten in <code>ideas/mycelium/</code>, eight in <code>ideas/lichen/</code>.</td></tr>
+              <tr><td><a href="https://github.com/ezeoleaf/mycorust/tree/main/ideas"><code>ideas/</code></a></td><td>The experiments: ten in <code>ideas/mycelium/</code>, eight in <code>ideas/lichen/</code>, five in <code>ideas/cordyceps/</code>.</td></tr>
             </tbody>
           </table>
         </div>
@@ -942,6 +1087,52 @@ let measures = run.network.as_ref().map(|network| network.measures());</code></p
             Weathering of rocks induced by lichen colonization: a review. <i>Catena</i> 39(2), 121–146.
             <a href="https://doi.org/10.1016/S0341-8162(99)00085-5">doi:10.1016/S0341-8162(99)00085-5</a>
             <span class="use">How lichens break rock down. In the engine a lichen makes a little soil of the rock every wet hour, at a rate that is a guess.</span>
+          </li>
+        </ul>
+
+        <h3>Cordyceps</h3>
+        <ul class="papers">
+          <li id="andersen2009">
+            Andersen, S. B., Gerritsma, S., Yusah, K. M., Mayntz, D., Hywel-Jones, N. L., Billen, J., Boomsma, J. J. &amp; Hughes, D. P. (2009).
+            The life of a dead ant: the expression of an adaptive extended phenotype. <i>The American Naturalist</i> 174(3), 424–433.
+            <a href="https://doi.org/10.1086/603640">doi:10.1086/603640</a>
+            <span class="use">Where the dead ants of a Thai forest hang, and what happened to those moved to the ground and to the canopy. The height of the bite and both ends of the height experiment come from here.</span>
+          </li>
+          <li id="hughes2011">
+            Hughes, D. P., Andersen, S. B., Hywel-Jones, N. L., Himaman, W., Billen, J. &amp; Boomsma, J. J. (2011).
+            Behavioral mechanisms and morphological symptoms of zombie ants dying from fungal infection. <i>BMC Ecology</i> 11, 13.
+            <a href="https://doi.org/10.1186/1472-6785-11-13">doi:10.1186/1472-6785-11-13</a>
+            <span class="use">The last hours of an infected ant: alone, wandering, and biting around noon within 3 m. The engine's last morning is a plain version of this.</span>
+          </li>
+          <li id="pontoppidan2009">
+            Pontoppidan, M.-B., Himaman, W., Hywel-Jones, N. L., Boomsma, J. J. &amp; Hughes, D. P. (2009).
+            Graveyards on the move: the spatio-temporal distribution of dead <i>Ophiocordyceps</i>-infected ants. <i>PLoS ONE</i> 4(3), e4835.
+            <a href="https://doi.org/10.1371/journal.pone.0004835">doi:10.1371/journal.pone.0004835</a>
+            <span class="use">Every dead ant on 1,360 m² of forest, mapped twice a year apart. What the graveyards of the first experiment are set beside.</span>
+          </li>
+          <li id="andersen2012">
+            Andersen, S. B., Ferrari, M., Evans, H. C., Elliot, S. L., Boomsma, J. J. &amp; Hughes, D. P. (2012).
+            Disease dynamics in a specialized parasite of ant societies. <i>PLoS ONE</i> 7(5), e36352.
+            <a href="https://doi.org/10.1371/journal.pone.0036352">doi:10.1371/journal.pone.0036352</a>
+            <span class="use">What state the dead ants of five graveyards were in, and a model of it: most were overgrown by other fungi and few could shed spores. The other fungus of the engine, and its sparing of ripe stalks, come from here.</span>
+          </li>
+          <li id="loreto2014">
+            Loreto, R. G., Elliot, S. L., Freitas, M. L. R., Pereira, T. M. &amp; Hughes, D. P. (2014).
+            Long-term disease dynamics for a specialized parasite of ant societies: a field study. <i>PLoS ONE</i> 9(8), e103516.
+            <a href="https://doi.org/10.1371/journal.pone.0103516">doi:10.1371/journal.pone.0103516</a>
+            <span class="use">Nothing grows from a dead ant inside the nest, and four colonies followed for twenty months kept losing ants without dying. The rule about the nest is from here, and the engine does not reproduce the steadiness.</span>
+          </li>
+          <li id="fredericksen2017">
+            Fredericksen, M. A., Zhang, Y., Hazen, M. L., Loreto, R. G., Mangold, C. A., Chen, D. Z. &amp; Hughes, D. P. (2017).
+            Three-dimensional visualization and a deep-learning model reveal complex fungal parasite networks in behaviorally manipulated ants. <i>PNAS</i> 114(47), 12590–12595.
+            <a href="https://doi.org/10.1073/pnas.1711673114">doi:10.1073/pnas.1711673114</a>
+            <span class="use">The fungus inside the ant: cells all through the body, joined into a network, and none seen inside the brain. The engine has nothing of this; an infected ant is an ant with a date on her.</span>
+          </li>
+          <li id="sung2007">
+            Sung, G.-H., Hywel-Jones, N. L., Sung, J.-M., Luangsa-ard, J. J., Shrestha, B. &amp; Spatafora, J. W. (2007).
+            Phylogenetic classification of <i>Cordyceps</i> and the clavicipitaceous fungi. <i>Studies in Mycology</i> 57, 5–59.
+            <a href="https://doi.org/10.3114/sim.2007.57.01">doi:10.3114/sim.2007.57.01</a>
+            <span class="use">Why the fungus of the zombie ants is an <i>Ophiocordyceps</i> and no longer a <i>Cordyceps</i>.</span>
           </li>
         </ul>
 

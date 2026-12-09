@@ -56,6 +56,16 @@ lichen-ideas:
 		cargo run --release -p lichen-$$idea || exit 1; \
 	done
 
+# The five cordyceps experiments, one after the other (see IDEAS.md)
+cordyceps-ideas:
+	for idea in graveyards home height chronic hyper; do \
+		cargo run --release -p cordyceps-$$idea || exit 1; \
+	done
+
+# An ant colony with cordyceps in it, instead of a mycelium
+run-cordyceps:
+	cargo run --release -p mycorust -- --cordyceps
+
 # The engines for the gardens in web/. Asks rustup for the compiler, as the wasm
 # target is a rustup component: rustup target add wasm32-unknown-unknown
 .PHONY: web

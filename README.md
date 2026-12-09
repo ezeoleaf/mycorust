@@ -2,16 +2,18 @@
 
 A mycelium/hyphae growth simulation in Rust. Hyphae follow nutrient gradients, branch, form connections (anastomosis), avoid collisions, and leave fading trails. Features advanced network intelligence, weather simulation, adaptive growth, and memory systems.
 
-The growth engine lives in **`mycorust-mycelium`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps both engines for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/mycelium/`** — see [IDEAS.md](IDEAS.md).
+The growth engine lives in **`mycorust-mycelium`**. The interactive UI and HTTP API live in **`mycorust`**. **`mycorust-wasm`** wraps the engines for the browser. Experiments that reuse the engine (climate stress, routing, generative art, evolution, …) live in **`ideas/mycelium/`** — see [IDEAS.md](IDEAS.md).
 
-A second engine, **`mycorust-lichen`**, grows [lichens](#lichens) on rock: slow crusts, leafy rosettes, beards and jelly lichens that live by the shower, compete for the rock, die in dirty air, and come back, late, when it clears. Its experiments live in **`ideas/lichen/`**. Both engines stand on **`mycorust-world`**: the grid, the seasons and weather, and the map files.
+A second engine, **`mycorust-lichen`**, grows [lichens](#lichens) on rock: slow crusts, leafy rosettes, beards and jelly lichens that live by the shower, compete for the rock, die in dirty air, and come back, late, when it clears. Its experiments live in **`ideas/lichen/`**.
+
+A third, **`mycorust-cordyceps`**, follows an ant colony with [cordyceps](#cordyceps) in it: foragers catch the fungus under the dead ants that hang beside their trails, and weeks later leave the trail and bite into a leaf. Its experiments live in **`ideas/cordyceps/`**. The engines stand on **`mycorust-world`**: the grid, the seasons and weather, and the map files.
 
 **Three ways to play:**
 - **UI Mode**: Interactive visualization using Macroquad (default)
 - **Headless Mode**: HTTP API server for integration with custom visualization tools
-- **Web gardens**: two cute in-browser growers in [`web/`](web/), one for the mycelium and one for the lichens, running the same engines as WebAssembly (GitHub Pages via Actions)
+- **Web gardens**: three cute in-browser gardens in [`web/`](web/), one for the mycelium, one for the lichens and one for the cordyceps, running the same engines as WebAssembly (GitHub Pages via Actions)
 
-The site opens on a page about the project ([`web/index.html`](web/index.html)) that leads to the two gardens. [`web/how-it-works.html`](web/how-it-works.html), published next to them, walks through both engines, the transit scenarios, the tools in this repo, and the papers behind them.
+The site opens on a page about the project ([`web/index.html`](web/index.html)) that leads to the three gardens. [`web/how-it-works.html`](web/how-it-works.html), published next to them, walks through the three engines, the transit scenarios, the tools in this repo, and the papers behind them.
 
 ### Web gardens
 
@@ -26,8 +28,9 @@ Open http://localhost:8765 and pick a garden:
 
 - **The mycelium garden** (`mycelium.html`) — a spore lands and the mycelium starts growing. Tap to feed it crumbs.
 - **The lichen garden** (`lichen.html`) — four lichens settle a bare boulder, ten years a second. Tap to sow fragments, to let smoke rise or to set down a farm, tap those again to take them away, and make it rain more or less.
+- **The cordyceps garden** (`cordyceps.html`) — an ant colony forages on a forest floor with a fungus living off it. Tap to hang a dead ant or to put food down, tap food to take it away, and make it rain more or less.
 
-Add `?seed=42` to either to grow the same garden again. Pushing to `main` builds the engines and deploys the site with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
+Add `?seed=42` to any of them to grow the same garden again. Pushing to `main` builds the engines and deploys the site with `.github/workflows/pages.yml` once Pages is set to **GitHub Actions**. See [`web/README.md`](web/README.md).
 
 ### Prerequisites
 
@@ -53,6 +56,7 @@ Useful flags (after `--`):
 | `--screenshot-after <FRAMES>` | UI only: save a screenshot after this many frames and exit |
 | `--scenario <MAP>` | UI only: grow a transport network between the towns of a map instead of the usual simulation. `MAP` is a built-in map (`tokyo`), a map file, or a picture of a map |
 | `--lichen [MAP]` | UI only: grow lichens instead of a mycelium, on a boulder or, with `MAP`, on the land of a map (see [Lichens](#lichens)). `--warmup` then counts days |
+| `--cordyceps` | UI only: watch an ant colony with cordyceps in it instead of a mycelium (see [Cordyceps](#cordyceps)). `--warmup` then counts days |
 | `--map-size <CELLS>` | With `--scenario` or `--lichen` and a picture: cells along the picture's longer side (default 200) |
 | `--save-map <FILE>` | With `--scenario`: write the map to a map file and exit |
 
@@ -180,6 +184,49 @@ Eight experiments use the engine without a window: what the timing of rain does 
 
 **What is approximate:** everything. The four lichens are invented and are not real species. Their numbers were chosen by hand so that the growth forms keep the order they have in the field (crusts slow and tough, leafy lichens quick and thirsty, cyanobacterial lichens needing liquid water), and nothing is fitted to measurements. A cell has no fixed size and a year of growth is not calibrated to millimetres. Read it as a toy model to experiment with, as with the mycelium.
 
+#### Cordyceps
+
+A third engine follows an ant colony with a fungus in it: the one known as cordyceps, which grows inside a forager, takes her off the trail on her last morning, has her bite into a leaf, and grows a stalk out of her head that sheds spores on the ants that walk below. (The fungus of the "zombie ants" is *Ophiocordyceps unilateralis* and its relatives. Cordyceps is the everyday name, and the one used here.)
+
+```bash
+cargo run --release -p mycorust -- --cordyceps                # the window
+# or
+make run-cordyceps
+
+# A colony's counts, quarter by quarter, for ten years, without a window
+cargo run --release -p mycorust-cordyceps --example garden
+
+# The five experiments, one after the other (about four minutes)
+make cordyceps-ideas
+```
+
+The floor is a square of forest seen from above, in cells of 25 cm, with thickets where the air stays damp, a nest in the middle and a few trees with food. Most of the colony is a number, the workers in the nest; the foragers are followed one by one, 72 steps to the day.
+
+- **The colony** forages along trails that fade, eats what is carried home, raises workers while there is food and room, and keeps a fifth of its ants outside.
+- **Catching it.** Spores lie on the ground under a ripe stalk for a few days. A forager that crosses them may catch one. Nothing passes from ant to ant.
+- **The last day.** About three weeks later she wanders off for 3 m, and at noon bites the underside of a leaf 25 cm up and dies there.
+- **The stalk** needs two weeks of damp air to grow, and then sheds a few spores on every damp night for eight months.
+- **Most of the dead shed nothing.** An ant that dies in the nest is carried out and nothing grows from her. On the ground she is gone in a day or two. High up the air is too dry. And another fungus grows over the dead, the sooner the more of them hang close together.
+
+The window opens on a colony that has foraged for 40 days, with five dead ants with ripe stalks hung beside its busiest trails, as the web garden (`cordyceps.html`) does. Foragers are pale dots, yellow on their way home with food and red with the fungus in them; one that has left the trail to bite is larger, with a ring. A dead ant is a diamond while the fungus in her is alive, orange with the stalk growing and pale yellow with a ripe one, and a small square after: pale blue if another fungus has grown over her, grey if she is spent or dried out. Spores on the ground are a violet haze.
+
+| Key | Action |
+|-----|--------|
+| Space | Pause |
+| Up / Down | More / fewer rainy days a year, from 40 to 330 |
+| Shift+Right / Shift+Left | Faster / slower (about four days a second at normal speed) |
+| 1–4 | What is drawn under the ants: the forest floor, how damp the undergrowth keeps the air, the spores on the ground, the trails |
+| Click | Hang a dead ant with a ripe stalk there, though not over the nest |
+| Right click | Put food down, in up to eight places and not on the doorstep of the nest. On food: take it away |
+| R | Another forest, under the same rain |
+| P | Screenshot |
+
+The panel counts the colony, its foragers outside the nest by what they are doing, the dead ants on leaves by what has become of them, and what has happened since the forest began. `--seed` and `--warmup` work as elsewhere, with a warm-up counted in days (`--warmup 730` opens the window two years on).
+
+Five experiments use the engine without a window: where the dead end up, why the fungus does not let the ant die at home, why she bites where she does, whether the fungus stays with a colony without killing it, and what the fungus that grows over the dead does to the one in the ants. See [IDEAS.md](IDEAS.md#cordyceps-experiments) for what each one found, set beside the field counts.
+
+**What is approximate:** everything, and here it shows, because the experiments are set beside what was counted in real forests. The rules about the nest, the ground and the canopy are put in by hand from field experiments, so the model cannot be said to explain them. That another fungus finds crowded dead ants sooner is a guess from no paper, and the balance between colony and fungus rests on it. The fungus does not hold on in one colony by itself: it is there year after year because two spores a year arrive from elsewhere, and it comes in waves, not as the steady small loss the field studies describe. The dead are far thinner on the ground than in a real graveyard. The papers the rules and the comparisons come from are listed on [`web/how-it-works.html`](web/how-it-works.html).
+
 #### Headless Mode (HTTP API Server)
 Run the simulation without a UI, exposing an HTTP API to access simulation state:
 
@@ -201,7 +248,7 @@ The simulation runs automatically at ~60 FPS in the background. You can access t
 ### Run Tests
 
 ```bash
-# Run all tests (both engines, API, wasm wrapper, idea crates)
+# Run all tests (the three engines, API, wasm wrapper, idea crates)
 cargo test --workspace
 
 # Run specific test
@@ -860,8 +907,9 @@ cargo test --workspace -- --nocapture
 - **Snapshots**: A saved and reloaded simulation continues identically; bad input is rejected
 - **Species, Graph, Grid**: Species stay separate, the recorded graph covers the whole mycelium, flat grids index correctly
 - **API**: `include` parsing, the slim default state and the origin check (in `crates/mycorust`)
-- **Web engines**: the `myco_*` and `lichen_*` exports the gardens use, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
+- **Web engines**: the `myco_*`, `lichen_*` and `cordyceps_*` exports the gardens use, including that the same seed grows the same garden (in `crates/mycorust-wasm`)
 - **Lichens**: a day's carbon (a dry day changes nothing, dew wakes an alga but not a cyanobacterium, sheltered rock stays wet longer), growth at the edge, fusion and overgrowth, spores and their partners, smoke and ammonia, nitrogen, the census, maps with their towns and farms, and that the same seed grows the same boulder (in `crates/lichen`)
+- **Cordyceps**: the colony fills its nest, lays trails and starves without food; only a forager catches the fungus; a driven ant bites at noon away from the nest and one that is not dies at home or on the ground; a stalk gets ripe a hand above the ground but not on it or in the canopy; spores fall under a ripe stalk, wider from higher up, and do not last; another fungus takes more of the dead where they hang close; the census; and that the same seed gives the same forest (in `crates/cordyceps`)
 
 ### Notes
 
@@ -877,15 +925,17 @@ cargo test --workspace -- --nocapture
 
 The simulation is a Cargo workspace:
 
-- **`crates/world`** (`mycorust-world`) — what both engines stand on: `Grid<T>`, the seasons and weather, and map files (`Map`).
+- **`crates/world`** (`mycorust-world`) — what the engines stand on: `Grid<T>`, the seasons and weather, and map files (`Map`).
 - **`crates/mycelium`** (`mycorust-mycelium`) — the headless mycelium engine (`Simulation`, nutrients, `analyze()` metrics, transit scenarios). No UI.
 - **`crates/lichen`** (`mycorust-lichen`) — the headless lichen engine (`Community`, `Surface`, `Climate`, `Species`). No UI.
+- **`crates/cordyceps`** (`mycorust-cordyceps`) — the headless cordyceps engine (`Forest`, `Floor`, `Colony`, `Strain`, `Cadaver`). No UI.
 - **`crates/mycorust`** — interactive Macroquad app and headless HTTP API.
-- **`crates/mycorust-wasm`** — both engines behind a small C ABI for the gardens in `web/` (built with `make web`).
+- **`crates/mycorust-wasm`** — the three engines behind a small C ABI for the gardens in `web/` (built with `make web`).
 - **`ideas/mycelium/*`** — small binaries that only depend on the mycelium engine. Run with `cargo run -p mycorust-climate` (see [IDEAS.md](IDEAS.md)).
 - **`ideas/lichen/*`** — the same for the lichen engine. Run with `cargo run --release -p lichen-air`. `lichen-soil` uses both engines.
+- **`ideas/cordyceps/*`** — the same for the cordyceps engine. Run with `cargo run --release -p cordyceps-graveyards`.
 
-`cargo run -p mycorust` launches the interactive simulator. Plain `cargo build` / `cargo test` cover the app and the mycelium engine; add `--workspace` for the world, the lichen engine, the wasm wrapper and the idea crates.
+`cargo run -p mycorust` launches the interactive simulator. Plain `cargo build` / `cargo test` cover the app and the mycelium engine; add `--workspace` for the world, the lichen and cordyceps engines, the wasm wrapper and the idea crates.
 
 #### Core (`mycorust-mycelium`)
 - **`simulation/`** — `Simulation` / `SimulationState` and the step, split by concern:
@@ -918,18 +968,29 @@ The simulation is a Cargo workspace:
 - **`surface.rs`** — `Surface`: a boulder, or the land of a map with the smoke of its towns and the ammonia of its farms
 - **`examples/`** — `growth`, `niches` and `garden`, three small programs that print what the engine does
 
+#### Cordyceps (`mycorust-cordyceps`)
+- **`forest.rs`** — `Forest`: a colony, its dead and the day they live through, `census()`, `hang()` and `infect()`
+- **`colony.rs`** — `Colony`: the workers in the nest as a number and the foragers one by one
+- **`strain.rs`** — `Strain`: what one kind of the fungus does to its ant
+- **`cadaver.rs`** — `Cadaver` and `Stage`: a dead ant on a leaf and what becomes of her stalk
+- **`floor.rs`** — `Floor`: the undergrowth, the nest and the food
+- **`sky.rs`** — `Climate`: rainy days and how damp the air is, by the day and by the height
+- **`examples/garden.rs`** — a colony's counts, quarter by quarter
+
 #### App (`mycorust`)
 - **`visualization.rs`**, **`trails.rs`**, **`controls.rs`**, **`camera.rs`** — UI only (`trails.rs` bakes the fading trails into render-target layers)
 - **`transit_ui.rs`** — the window for `--scenario`
 - **`lichen_ui.rs`** — the window for `--lichen`
+- **`cordyceps_ui.rs`** — the window for `--cordyceps`
 - **`map_image.rs`** — a picture of a map read into a scenario
 - **`api.rs`** — HTTP API for headless mode
 - **`main.rs`** — UI and headless entry points
 
 #### Web (`mycorust-wasm`)
-- **`lib.rs`** — how a page reads the render buffers, shared by both gardens
+- **`lib.rs`** — how a page reads the render buffers, shared by the gardens
 - **`mycelium.rs`** — the mycelium garden: the `myco_*` exports
 - **`lichen.rs`** — the lichen garden: the `lichen_*` exports
+- **`cordyceps.rs`** — the cordyceps garden: the `cordyceps_*` exports
 
 The `Simulation` struct contains:
 - `state: SimulationState` — All mutable simulation data (nutrients, hyphae, spores, connections, memory, weather, etc.)

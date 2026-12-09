@@ -8,11 +8,12 @@ description = "Interactive mycelium growth simulation (UI + headless API)"
 
 [features]
 default = ["ui"]
-ui = ["macroquad", "image", "mycorust-lichen"]
+ui = ["macroquad", "image", "mycorust-lichen", "mycorust-cordyceps"]
 
 [dependencies]
 mycorust-mycelium.workspace = true
 mycorust-lichen = { workspace = true, optional = true }
+mycorust-cordyceps = { workspace = true, optional = true }
 rand = { workspace = true, features = ["std", "std_rng"] }
 serde.workspace = true
 serde_json.workspace = true

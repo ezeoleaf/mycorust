@@ -237,6 +237,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b05b61dc5112cbb17e4b6cd61790d9845d13888356391624cbe7e41efeac1e75"
 
 [[package]]
+name = "cordyceps-chronic"
+version = "0.1.0"
+dependencies = [
+ "mycorust-cordyceps",
+ "rand",
+]
+
+[[package]]
+name = "cordyceps-graveyards"
+version = "0.1.0"
+dependencies = [
+ "mycorust-cordyceps",
+ "rand",
+]
+
+[[package]]
+name = "cordyceps-height"
+version = "0.1.0"
+dependencies = [
+ "mycorust-cordyceps",
+ "rand",
+]
+
+[[package]]
+name = "cordyceps-home"
+version = "0.1.0"
+dependencies = [
+ "mycorust-cordyceps",
+ "rand",
+]
+
+[[package]]
+name = "cordyceps-hyper"
+version = "0.1.0"
+dependencies = [
+ "mycorust-cordyceps",
+ "rand",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -761,6 +801,7 @@ dependencies = [
  "clap",
  "image",
  "macroquad",
+ "mycorust-cordyceps",
  "mycorust-lichen",
  "mycorust-mycelium",
  "rand",
@@ -791,6 +832,14 @@ name = "mycorust-compression"
 version = "0.1.0"
 dependencies = [
  "mycorust-mycelium",
+ "rand",
+]
+
+[[package]]
+name = "mycorust-cordyceps"
+version = "0.1.0"
+dependencies = [
+ "mycorust-world",
  "rand",
 ]
 
@@ -874,6 +923,7 @@ dependencies = [
 name = "mycorust-wasm"
 version = "0.1.0"
 dependencies = [
+ "mycorust-cordyceps",
  "mycorust-lichen",
  "mycorust-mycelium",
  "rand",

@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#15221c" />
-    <title>mycorust — a fungus and lichens, growing in your browser</title>
+    <title>mycorust — a fungus, lichens and cordyceps, growing in your browser</title>
     <meta
       name="description"
-      content="mycorust is a pair of small simulators written in Rust: a mycelium foraging through soil and lichens settling bare rock. Watch either grow in your browser, and read how they work."
+      content="mycorust is three small simulators written in Rust: a mycelium foraging through soil, lichens settling bare rock, and an ant colony with cordyceps in it. Watch any of them in your browser, and read how they work."
     />
     <script>
       // The mycelium garden used to be this page: a link to one of its seeds still finds it
@@ -39,6 +39,7 @@
       <nav aria-label="This site">
         <a href="./mycelium.html">The mycelium garden</a>
         <a href="./lichen.html">The lichen garden</a>
+        <a href="./cordyceps.html">The cordyceps garden</a>
         <a href="./how-it-works.html">How it works</a>
         <a href="https://github.com/ezeoleaf/mycorust">GitHub</a>
       </nav>
@@ -48,8 +49,9 @@
       <section class="hero">
         <h1>mycorust</h1>
         <p class="lead">
-          Two small simulators of slow life, written in Rust. One grows a fungus through soil, the other grows
-          lichens over bare rock. Both run here, in your browser.
+          Three small simulators of slow life, written in Rust. One grows a fungus through soil, one grows
+          lichens over bare rock, and one follows an ant colony with a fungus in it. All three run here, in your
+          browser.
         </p>
 
         <div class="gardens">
@@ -75,6 +77,18 @@
               <span class="go">Settle a rock →</span>
             </div>
           </a>
+          <a class="garden" href="./cordyceps.html">
+            <img src="./img/garden-cordyceps.jpg" alt="A forest floor seen from above, green where the undergrowth is thick, with a nest in the middle, pale trails from it to four patches of food, ants as small dots along them, and violet patches of spores under the dead ants that hang beside the trails" width="1200" height="780" />
+            <div>
+              <h2>The cordyceps garden</h2>
+              <p>
+                An ant colony forages on a forest floor, and a fungus lives off it: an ant that walks under a
+                dead one catches it, leaves the trail weeks later and bites into a leaf at noon. Hang a dead
+                ant, move the food, change the rain.
+              </p>
+              <span class="go">Watch a colony →</span>
+            </div>
+          </a>
         </div>
       </section>
 
@@ -93,15 +107,22 @@
           dirty air, to come back, late, when the air is clean again.
         </p>
         <p>
-          Both are a handful of simple rules on a square grid, stepped forward in time. Nothing is drawn by hand:
-          the shape of a colony and the order in which lichens take a rock come out of the rules, and the same
-          seed grows the same garden again.
+          A third follows the fungus of the "zombie ants", cordyceps, in a colony of ants. A forager catches a
+          spore under a dead ant, works on for three weeks, then leaves the trail, bites into a leaf and dies
+          there. A stalk grows out of her head and sheds spores on the ants below, unless she falls, dries out, or
+          another fungus grows over her first, which is what happens to most.
+        </p>
+        <p>
+          All three are a handful of simple rules on a square grid, stepped forward in time. Nothing is drawn by
+          hand: the shape of a colony, the order in which lichens take a rock and where the dead ants gather come
+          out of the rules, and the same seed grows the same garden again.
         </p>
         <div class="aside">
           <p>
-            <b>What it is not.</b> The rules are inspired by how fungi and lichens live, and the numbers were
-            chosen by hand until things looked and behaved plausibly. Nothing is fitted to measurements, so read it
-            as a toy model to play and experiment with, not as a prediction of any real fungus or lichen.
+            <b>What it is not.</b> The rules are inspired by how fungi, lichens and ants live, and the numbers
+            were chosen by hand until things looked and behaved plausibly. Nothing is fitted to measurements, so
+            read it as a toy model to play and experiment with, not as a prediction of any real fungus, lichen or
+            colony.
           </p>
         </div>
       </section>
@@ -109,7 +130,7 @@
       <section id="more">
         <h2>More than the gardens</h2>
         <p>
-          The gardens are the two engines compiled to WebAssembly. The repo runs the same engines in other ways:
+          The gardens are the three engines compiled to WebAssembly. The repo runs the same engines in other ways:
         </p>
 
         <figure class="wide pair">
@@ -135,17 +156,17 @@
               <tr><th>What</th><th>What it is for</th></tr>
             </thead>
             <tbody>
-              <tr><td>A desktop window</td><td>Watch and poke a colony or a boulder at full size, with heatmaps of what lies under it.</td></tr>
+              <tr><td>A desktop window</td><td>Watch and poke a mycelium, a boulder of lichens or an ant colony at full size, with heatmaps of what lies under it.</td></tr>
               <tr><td>The Tokyo experiment</td><td>A well-known slime mould experiment, played with the mycelium: it explores a map, then draws back to a network of tubes between the towns.</td></tr>
               <tr><td>Maps of your own</td><td>The same experiment, and the lichens, on a map written as a file or drawn as a picture.</td></tr>
               <tr><td>An HTTP server</td><td>The mycelium engine behind an API, for a front end of your own.</td></tr>
-              <tr><td>Eighteen experiments</td><td>Short programs that each ask one question: ten of the mycelium, from droughts to drawings and sound, and eight of the lichens, from dating a rock to reading the air off a map. Two of those replay a paper: lichens coming back to London's cleaner air, and farms mapped from the lichens around them.</td></tr>
-              <tr><td>Two libraries</td><td>The engines with no window attached, to build on.</td></tr>
+              <tr><td>Twenty-three experiments</td><td>Short programs that each ask one question: ten of the mycelium, from droughts to drawings and sound, eight of the lichens, from dating a rock to reading the air off a map, and five of the cordyceps, set beside what was counted in the forest. Two of the lichen ones replay a paper: lichens coming back to London's cleaner air, and farms mapped from the lichens around them.</td></tr>
+              <tr><td>Three libraries</td><td>The engines with no window attached, to build on.</td></tr>
             </tbody>
           </table>
         </div>
         <p>
-          <a href="./how-it-works.html">How it works</a> goes through all of it: the rules of both engines, the
+          <a href="./how-it-works.html">How it works</a> goes through all of it: the rules of the three engines, the
           experiments and what they found, where things are in the code, and the papers the questions come from.
         </p>
       </section>
@@ -161,6 +182,7 @@ make run-tokyo                       <span class="note"># the Tokyo experiment</
 make run-map MAP=maps/island.png     <span class="note"># the same on a map of your own</span>
 make run-lichen                      <span class="note"># lichens on a boulder</span>
 make run-lichen-map MAP=tokyo        <span class="note"># lichens on the land of a map</span>
+make run-cordyceps                   <span class="note"># an ant colony with cordyceps in it</span>
 make web                             <span class="note"># the engines, built for this site</span></code></pre>
         <div class="buttons">
           <a class="button primary" href="./how-it-works.html">How it works</a>

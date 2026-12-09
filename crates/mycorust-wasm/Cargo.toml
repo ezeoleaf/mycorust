@@ -10,6 +10,7 @@ description = "The mycorust engines behind a C ABI, compiled to WebAssembly for 
 crate-type = ["cdylib"]
 
 [dependencies]
+mycorust-cordyceps.workspace = true
 mycorust-lichen.workspace = true
 mycorust-mycelium.workspace = true
 # No `std` feature: wasm32-unknown-unknown has no entropy source, the page supplies the seed.

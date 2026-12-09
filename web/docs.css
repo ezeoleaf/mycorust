@@ -159,12 +159,15 @@ h3 {
   color: #2b221c;
 }
 
-/* The two gardens on the home page: a card each, the whole of it a link */
+/* The gardens on the home page: a card each, the whole of it a link */
 .gardens {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 18px;
+  width: min(1100px, calc(100vw - 40px));
   margin-top: 30px;
+  margin-left: 50%;
+  transform: translateX(-50%);
 }
 
 .garden {
@@ -422,9 +425,31 @@ footer {
   font-size: 0.92rem;
 }
 
-@media (max-width: 640px) {
-  .pair,
+@media (max-width: 900px) {
   .gardens {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Too narrow for three cards side by side, too wide for a picture as wide as
+   the page: the picture goes beside the words */
+@media (min-width: 641px) and (max-width: 900px) {
+  .garden {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: center;
+  }
+
+  .garden img {
+    height: 100%;
+    object-fit: cover;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 640px) {
+  .pair {
     grid-template-columns: 1fr;
   }
 
