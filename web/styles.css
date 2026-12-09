@@ -48,6 +48,10 @@ body[data-garden="lichen"] {
   background: radial-gradient(1100px 760px at 50% 40%, #222b27 0%, #121815 55%, #0b0f0d 100%);
 }
 
+body[data-garden="cordyceps"] {
+  background: radial-gradient(1100px 760px at 50% 40%, #1f2a1f 0%, #111611 55%, #0a0e0b 100%);
+}
+
 .grain,
 .sky-wash {
   pointer-events: none;
@@ -231,15 +235,18 @@ button.pill {
   cursor: pointer;
 }
 
-/* What a tap leaves in the lichen garden; the pressed one is the one in hand */
-.pick {
+/* What a tap leaves in a garden; the pressed one is the one in hand. A key
+   looks the same and only says what a mark in the garden is */
+.pick,
+.key {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-variant-numeric: tabular-nums;
 }
 
-.pick b {
+.pick b,
+.key b {
   opacity: 0.75;
 }
 
@@ -251,6 +258,11 @@ button.pill {
 .pick:focus-visible {
   outline: 3px solid var(--leaf);
   outline-offset: 2px;
+}
+
+/* Two rows of pills that share a line where there is room */
+.groups {
+  column-gap: 22px;
 }
 
 .dot {
@@ -302,6 +314,15 @@ button.pill {
 .btn.primary:active {
   transform: translateY(2px);
   box-shadow: 0 4px 0 #b85a42;
+}
+
+/* Six buttons: a wider dock, and no button on two lines */
+body[data-garden="cordyceps"] .dock {
+  width: min(660px, calc(100% - 24px));
+}
+
+body[data-garden="cordyceps"] .btn {
+  white-space: nowrap;
 }
 
 .btn:focus-visible {

@@ -1,0 +1,11 @@
+[package]
+name = "cordyceps-chronic"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "A fungus that stays with a colony for twenty years without killing it, and one that sheds its spores all at once"
+
+[dependencies]
+mycorust-cordyceps.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

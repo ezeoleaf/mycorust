@@ -1,0 +1,11 @@
+[package]
+name = "cordyceps-height"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "The height of the bite, from the ground to the canopy: where a stalk gets ripe and its spores reach ants"
+
+[dependencies]
+mycorust-cordyceps.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

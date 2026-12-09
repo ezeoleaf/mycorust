@@ -1,0 +1,11 @@
+[package]
+name = "cordyceps-hyper"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "The fungus that grows over the dead ants of another: how much of it a colony's own fungus can stand"
+
+[dependencies]
+mycorust-cordyceps.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

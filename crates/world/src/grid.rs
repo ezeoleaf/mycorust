@@ -4,6 +4,7 @@
 //! so `column(x)` is a contiguous slice and whole-grid passes can run over
 //! `as_slice()` / `as_mut_slice()` where the compiler can vectorize them.
 
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::ops::{Index, IndexMut};
 
@@ -99,6 +100,29 @@ impl<T> Grid<T> {
 
     pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, T> {
         self.data.iter_mut()
+    }
+}
+
+impl Grid<f32> {
+    /// Smooth random values between 0 and 1, with `spacing` cells between one
+    /// random knot and the next.
+    pub fn noise<R: Rng>(size: usize, spacing: usize, rng: &mut R) -> Self {
+        let knots = size / spacing + 2;
+        let lattice: Vec<f32> = (0..knots * knots).map(|_| rng.gen()).collect();
+        let knot = |i: usize, j: usize| lattice[i * knots + j];
+        let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+        let mut field = Grid::new(size, 0.0);
+        for x in 0..size {
+            for y in 0..size {
+                let (fx, fy) = (x as f32 / spacing as f32, y as f32 / spacing as f32);
+                let (i, j) = (fx as usize, fy as usize);
+                let (tx, ty) = (ease(fx - i as f32), ease(fy - j as f32));
+                let near = knot(i, j) + (knot(i + 1, j) - knot(i, j)) * tx;
+                let far = knot(i, j + 1) + (knot(i + 1, j + 1) - knot(i, j + 1)) * tx;
+                field[(x, y)] = near + (far - near) * ty;
+            }
+        }
+        field
     }
 }
 

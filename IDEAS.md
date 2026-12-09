@@ -1,19 +1,21 @@
 # Ideas on the MycoRust engines
 
-MycoRust is split so the **engines** can be reused without the interactive UI. There are two: one grows a mycelium, the other lichens.
+MycoRust is split so the **engines** can be reused without the interactive UI. There are three: one grows a mycelium, one lichens, and one follows an ant colony with a fungus in it.
 
 ```text
 mycorust/
-├── crates/world           # library both engines stand on: grid, seasons and weather, map files
+├── crates/world           # library the engines stand on: grid, seasons and weather, map files
 ├── crates/mycelium        # library: step, nutrients, graph, snapshots, metrics, transit scenarios
 ├── crates/lichen          # library: lichens on rock, a day at a time
+├── crates/cordyceps       # library: an ant colony and the fungus that drives its foragers up a leaf
 ├── crates/mycorust        # interactive app (Macroquad UI + headless HTTP API)
 ├── web/                   # cute in-browser gardens (GitHub Pages)
 ├── ideas/mycelium/*       # experiments that only depend on the mycelium engine
-└── ideas/lichen/*         # experiments on the lichen engine
+├── ideas/lichen/*         # experiments on the lichen engine
+└── ideas/cordyceps/*      # experiments on the cordyceps engine
 ```
 
-The mycelium ideas come first; the [lichen experiments](#lichen-experiments) have a section of their own further down.
+The mycelium ideas come first; the [lichen experiments](#lichen-experiments) and the [cordyceps experiments](#cordyceps-experiments) have sections of their own further down.
 
 Every mycelium idea crate does the same thing at heart:
 
@@ -562,10 +564,234 @@ What the model leaves out is most of it: how ammonia acts on a lichen, which her
 
 ---
 
+## Cordyceps experiments
+
+The cordyceps engine (`mycorust-cordyceps`) is the third organism in the repo, and the first that is not only a fungus: it follows an ant colony with a fungus in it. Cordyceps is the everyday name. The fungus of the "zombie ants" is *Ophiocordyceps unilateralis* and its relatives, which Sung et al. (2007) returned to the genus *Ophiocordyceps* that Petch had named in 1931.
+
+A `Forest` is a `Floor` (a square of forest floor in cells of 25 cm, with thickets, a nest and a few trees with food), a `Colony` (the workers in the nest as a number, the foragers one by one) and a `Climate`. A day is 72 steps, and a forager walks one cell in a step: out along a trail if there is one, home in a straight line, leaving a trail of her own when she carries food. A forager that crosses a cell with spores on it may catch one. About three weeks later, on the morning of her last day, the fungus drives her off her way, and at noon she bites a leaf and dies. A stalk grows out of her in two weeks of damp air, and for eight months it sheds spores on the ground below on damp nights. A dead ant can also be lost (near the ground, within a day or two), dry out (high up) or be taken by another fungus, and that ends the one inside her.
+
+```rust
+use mycorust_cordyceps::{Config, Floor, Forest};
+
+let mut forest = Forest::new(Config::default(), Floor::forest(96, &mut rng));
+forest.live_days(365, &mut rng);
+let (x, y) = forest.busiest();
+forest.hang(x, y); // a dead ant with a ripe stalk over the busiest trail
+forest.live_days(5 * 365, &mut rng);
+let census = forest.census();
+println!("{} foragers with the fungus, {} ripe stalks", census.infected, census.fruiting);
+```
+
+| Piece | What it is for |
+| --- | --- |
+| `Forest` / `Config` | The colony, the dead and the spores on a floor: `step` (one of the 72 in a day), `live_days`, `hang` (a dead ant with a ripe stalk), `infect` (a spore from elsewhere), `busiest`, `humidity`, `census`, the running `tally`, and the grids `trail` and `spores`. The config holds the strain, the climate, the colony's numbers, spores arriving from elsewhere and the other fungus |
+| `Floor` | The ground: `plain`, `forest`, the grid `damp`, the nest and the food |
+| `Strain` | The numbers the fungus lives by: days in the ant, whether it drives her off, how far she walks, how high she bites, how long and how much a ripe stalk sheds |
+| `Colony` / `Ant` / `Task` | The workers, the stores and every forager with what she is doing |
+| `Cadaver` / `Stage` | Every dead ant still hanging: growing, ripe, spent, taken by another fungus, dried |
+| `Climate` / `Day` | Rainy days a year, how damp the air is without rain, and how much of a dry season there is |
+
+| # | Idea | Crate | What it runs |
+| --- | --- | --- | --- |
+| C1 | Where the dead end up | `cordyceps-graveyards` | Twenty years of dead ants put on a map of the floor: how close together they die, and how near the trails and the nest |
+| C2 | Why not die at home | `cordyceps-home` | A fungus that lets the ant die where she is, one that leaves her on the ground and one that has her bite a leaf; then how far she walks first |
+| C3 | The height of the bite | `cordyceps-height` | The same fungus at ten heights from the ground to the canopy |
+| C4 | Chronic, not epidemic | `cordyceps-chronic` | Twelve colonies with the fungus for twenty years, month by month; then the same spores shed over one month, three or eight |
+| C5 | A parasite of the parasite | `cordyceps-hyper` | The other fungus that grows over the dead, from none to four times as much, and without the rule that it finds crowded ones sooner |
+
+```bash
+cargo run --release -p cordyceps-graveyards   # ten seconds; the others about a minute each
+make cordyceps-ideas                          # all five
+cargo run --release -p mycorust-cordyceps --example garden   # a colony's counts, quarter by quarter
+make run-cordyceps                            # a colony to watch, in a window
+```
+
+Read these with more care than the others. The numbers were chosen by hand so that the fungus comes back to a colony year after year without emptying it, and nothing is fitted. Three things that look like results are rules: a dead ant on the ground is lost within a day or two, one in the canopy dries out, and nothing grows from one that dies in the nest. They are taken from what happened in the field when dead ants were moved (Andersen et al., 2009; Loreto et al., 2014), and the experiments say so where they lean on them. One rule comes from no paper at all, the crowding in C5. Every figure given as "in the field" below was checked against the full text of the paper it is from; the references are in [`web/how-it-works.html`](web/how-it-works.html).
+
+### C1. Where the dead end up
+
+In a forest in southern Thailand, Pontoppidan et al. (2009) searched every leaf up to 2 m over 1,360 m² and found 2,243 ants killed by the fungus. They were not spread evenly. Inside the graveyards there were 4.4 dead ants to the square metre on average in one year and 4.3 in the next, and up to 26; outside them 0.8 and 2.4. A graveyard was at least 20 to 30 m across and stayed where it was from one year to the next, while the dense patches inside it, 3 to 6 m across, moved.
+
+Here a colony lives with the fungus for 20 years on 24 m by 24 m of floor, and every ant that dies on a leaf is put on a map, a square metre to a mark:
+
+```bash
+cargo run --release -p cordyceps-graveyards
+```
+
+| Forest | Died in 20 years | Square metres nobody died over | Most over one square metre | Half of them died over | Most hanging at once | To the square metre | Over the fullest one |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 751 | 54% | 18 | 6.6% of the floor | 201 | 0.35 | 6 |
+| 2 | 377 | 67% | 9 | 7.1% | 71 | 0.12 | 4 |
+| 3 | 1285 | 34% | 24 | 8.3% | 153 | 0.27 | 5 |
+| 4 | 158 | 82% | 6 | 5.0% | 73 | 0.13 | 4 |
+| 5 | 1231 | 38% | 25 | 9.0% | 219 | 0.38 | 6 |
+| 6 | 1329 | 34% | 23 | 8.7% | 283 | 0.49 | 10 |
+| 7 | 634 | 55% | 17 | 6.9% | 104 | 0.18 | 4 |
+| 8 | 127 | 84% | 5 | 5.6% | 51 | 0.09 | 3 |
+
+| | To the nearest trail | To the nest |
+| --- | ---: | ---: |
+| An ant that died | 2.1 m | 5.2 m |
+| Anywhere on the floor | 4.7 m | 9.2 m |
+
+The first forest (`N` the nest, `T` a tree with food, a number the ants that died over that square metre, `#` ten or more):
+
+```text
+  . . . . . . . . . 1 . 1 2 . . . . . . . 1 . . 1
+  . . 1 . . 2 . 1 . . 1 1 . . 2 1 1 1 . 1 2 . 1 .
+  1 . . . . 1 . 1 . . . 2 . . . 2 1 . . 1 . 1 . .
+  . . . . . . 1 1 . 1 3 2 1 . 2 1 1 . . 1 1 2 . .
+  . . . . . . . . 1 . 1 . 1 . 2 1 . . . 1 1 . . .
+  . 1 . 1 . . . 1 1 2 . . 1 . 1 5 . 1 . . . . . 1
+  . . . 1 . 1 1 2 1 4 . . 1 4 1 2 1 2 1 . . 1 . .
+  1 . . . . . 1 . 4 T 2 3 1 . 3 2 3 2 1 . . . . 1
+  2 . . 1 1 . 1 4 . 3 2 4 2 4 3 1 3 T . 1 1 . . .
+  . . . . . 1 2 3 3 8 9 # # 9 7 2 2 2 3 2 . . . .
+  . . . . 4 1 . . 5 # 9 7 9 9 # 2 . 2 . . . 1 . .
+  1 1 . 1 1 1 . . 2 # 6 5 8 # # 9 6 2 . . 1 2 . .
+  . . 1 . . . . 2 1 # # 3 N 7 5 # 6 3 1 . . 2 3 .
+  1 . 1 . 2 1 . . 1 6 # # # # # 3 1 . 2 1 2 . . 2
+  . . . . 1 . 1 1 2 5 9 # # 8 6 T 2 1 1 . 1 . 1 .
+  . . . 1 . 2 . 1 1 2 4 6 3 6 3 1 1 . 1 1 2 . . .
+  . . . . . . . 1 . 3 3 1 . 3 2 4 1 . 2 . 1 . 1 .
+  . . . . . 1 . . T . 3 2 . . . . 1 . 1 1 1 . 1 .
+  . 1 . . . 1 . 1 2 1 1 . 2 2 . . 1 1 1 . . . . 1
+  . . . . . . . 1 . 1 1 . . . . . 1 . . . . . . 1
+  . . . . . . . . . 1 . . . . . . . . . . . . . 1
+  . . . . . 1 1 . 1 . . . . . . . . . 1 . 1 1 . .
+  . . . . . 1 . . . 1 1 . . 2 . 1 . 2 . . . . 1 .
+  1 . . . . . . . 1 . . 1 2 1 . . . . . . . 1 . 1
+```
+
+The dead do end up together, though no rule says where: half of them die over a twentieth to a tenth of the floor, and a third to four fifths of the floor never sees one. The graveyard of the model is a ring a few metres from the nest. A forager spends much of her day in the nest, so that is where the morning of her last day most often finds her, and all the trails run together there, so that is where the next ant walks under her. Around all 17 nests of the Brazilian study there were dead ants on the leaves within a metre (Loreto et al., 2014), which is what happens here. It is not the Thai graveyard, whose ants nest 20 to 25 m up in the canopy and whose trails on the ground go back up after 3 to 5 m.
+
+The model's graveyards are also far thinner. The most that ever hung at once was half a dead ant to the square metre of floor and ten over the fullest one. The colony is one nest of 500 ants, and nothing was done to make the numbers meet.
+
+### C2. Why not die at home
+
+Killing the ant is not enough for this fungus. In the field, dead ants put on the forest floor were gone within a day (14 of 16) and the other two never grew a normal stalk (Andersen et al., 2009), and of 28 fresh ones kept in nest material for ten days, with ants or without, none grew a stalk at all (Loreto et al., 2014). Those two findings are rules of the engine, so the first table only adds them up. The fungus is given to 40 foragers of a colony, once, and nothing arrives from elsewhere afterwards. Means of 16 forests:
+
+```bash
+cargo run --release -p cordyceps-home
+```
+
+| The fungus | Died at home | On the ground | On a leaf | Ripe stalks | Caught it in the year after | Still there after 10 years | Dead in 10 years |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lets her die where she is | 6.2 | 22.8 | 0 | 0 | 0 | 0 of 16 | 29 |
+| Drives her off, and leaves her on the ground | 0 | 28.7 | 0 | 0 | 0 | 0 of 16 | 29 |
+| Has her bite a leaf | 0 | 0 | 28.4 | 13.2 | 138.6 | 1 of 16 | 457 |
+
+About 12 of the 40 die of something else first. A fungus that only kills goes no further than the ants it was given to: one in five of them dies in the nest, and the rest are on the ground. Driving her away from the others without lifting her changes nothing. On a leaf, about half the dead get a ripe stalk, and those infect over a hundred ants in the next year.
+
+The second table is not decided by a rule. Infected ants in Thailand walked alone, crossed twice the leaves a healthy ant does, and all bit within 3 m of where they were first seen (Hughes et al., 2011). The engine has her walk 3 m. Tried at other distances:
+
+| She walks | On a leaf | Ripe stalks | Caught it in the year after | Still there after 10 years | Dead in 10 years |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 m | 27.8 | 12.5 | 223.2 | 2 of 16 | 462 |
+| 1.5 m | 29.6 | 13.2 | 140.0 | 0 of 16 | 251 |
+| 3 m | 28.4 | 13.2 | 138.6 | 1 of 16 | 457 |
+| 6 m | 29.2 | 15.8 | 128.9 | 1 of 16 | 337 |
+| 9 m | 28.8 | 14.1 | 99.1 | 0 of 16 | 236 |
+
+The model does not explain the walk. An ant that bites where she stands hangs over the trail she was on and infects the most, and from 1.5 m out it matters little how far she went. The last column differs more between forests than between rows. Whatever the walk is for in a real forest, it is not among these rules.
+
+One more thing shows in both tables and is taken up in C4: with nothing arriving from elsewhere, the fungus is gone from nearly every forest within ten years.
+
+### C3. The height of the bite
+
+The ants of the Thai forest hung 25.20 ± 2.46 cm above the ground (51 ants; Andersen et al., 2009), on the underside of a leaf, and the other survey found none above 2 m. Moved up to 15 m in the canopy, seven dead ants stayed where they were put and none grew a normal stalk. Here the fungus bites at ten heights; the rest is as in C2. Means of 8 forests:
+
+```bash
+cargo run --release -p cordyceps-height
+```
+
+| Height | Killed by the fungus | Lost | Dried | Still growing | Ripe | Caught it in the year after | Lasted | Dead in 10 years |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 m | 27.9 | 27.6 | 0 | 0 | 0 | 0 | 0.2 years | 28 |
+| 0.05 m | 27.4 | 25.8 | 0 | 0 | 0.2 | 0.1 | 0.2 years | 27 |
+| 0.1 m | 28.0 | 22.8 | 0 | 0.4 | 4.2 | 2.6 | 0.3 years | 30 |
+| 0.25 m | 27.5 | 4.9 | 0 | 3.5 | 14.5 | 137.1 | 6.1 years | 634 |
+| 0.5 m | 27.9 | 3.4 | 0 | 3.8 | 13.8 | 170.4 | 5.9 years | 604 |
+| 1 m | 27.8 | 3.6 | 0.6 | 3.2 | 14.4 | 164.8 | 7.6 years | 708 |
+| 2 m | 27.4 | 3.0 | 2.9 | 2.2 | 13.4 | 138.2 | 5.0 years | 468 |
+| 5 m | 27.4 | 3.4 | 3.9 | 3.2 | 10.1 | 67.4 | 3.0 years | 162 |
+| 10 m | 27.2 | 2.9 | 7.9 | 4.6 | 3.5 | 20.9 | 1.1 years | 44 |
+| 15 m | 27.2 | 3.0 | 13.8 | 2.8 | 0 | 0.5 | 0.5 years | 28 |
+
+Lost, dried, still growing and ripe are what had become of the first dead eight weeks on; the rest had been taken by another fungus.
+
+Both ends are put in by hand: near the ground a dead ant is lost, and the air gets drier with every metre. What the model adds is the middle, and it is flat. From a hand above the ground to 2 m, about half the dead get a ripe stalk and the fungus does equally well, within what 8 forests can tell apart. Higher up the spores fall wider and thinner, but the ants cross more of the ground they fall on, and the two cancel. So the model gives a floor and a ceiling and no reason for 25 cm over 1 m. In the Thai forest the air was damper and cooler in the lowest metre than from 5 m up, and a second, rarer host hung at 78 cm; a finer rule for the air near the ground would be the place to look.
+
+### C4. Chronic, not epidemic
+
+Loreto et al. (2014) followed four colonies of the Brazilian host for twenty months. In the six months from December 2010 to May 2011 they found 347 newly dead ants, 14.5 a month to a colony, and only once did one colony have none. No colony died, and none got rid of the fungus. The paper calls it a chronic infection: the fungus stays outside the nest, takes a few foragers at a time, and always has more to take.
+
+Twelve colonies with the default fungus for 20 years:
+
+```bash
+cargo run --release -p cordyceps-chronic
+```
+
+| | |
+| --- | ---: |
+| Colonies that died | 0 of 12 |
+| The fewest ants a colony ever had | 488 of the 500 its nest holds |
+| The most foragers with the fungus at once | 42% |
+| Dead in a month, to a colony | 2.6 |
+| Months with a dead ant | 45% |
+| The longest a colony went without one | 22 months, on average |
+
+| Month | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dead in an average year | 2.1 | 1.8 | 2.1 | 2.0 | 2.3 | 2.6 | 2.8 | 3.3 | 3.0 | 3.4 | 2.9 | 2.6 |
+
+Half of the picture holds. No colony dies or comes near it: only foragers meet the fungus, a forager does not live long anyway, and the queen makes up the loss. That much is close to a rule, since the nest is given room for 500 ants and eggs to fill it.
+
+The other half does not. The fungus here is not a steady loss. It comes in waves: more than half the months have no dead ant, a colony goes almost two years without one at some point, and at the height of a wave two foragers in five carry it. The wet season of the model peaks in mid-July, and the dead follow it by a month or two, far more weakly than in the field, where December had 146 new dead and March 12. And as C2 showed, the fungus does not hold on in one colony by itself. It is there year after year because two spores a year arrive from elsewhere.
+
+What the slowness is for shows when every ripe stalk sheds the same spores over a shorter time:
+
+| Shed over | Dead a year | Months with a dead ant | Longest without | Fewest ants | Lasts alone |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 days | 81 | 42% | 25 months | 475 | 1.5 years |
+| 90 days | 74 | 51% | 21 months | 483 | 2.1 years |
+| 240 days | 31 | 45% | 22 months | 488 | 4.9 years |
+
+"Lasts alone" is how long the fungus stays in a colony it is given to once, with nothing arriving afterwards, of 10 years at most. A fungus that sheds everything in a month kills more than twice as many ants and is gone three times as soon: it runs through the foragers, crowds its own dead together, and the other fungus takes them (C5). Andersen et al. (2012) argue from the life of the fungus and from their model that a stalk sheds in many small bouts over a long time; they did not measure for how long, and the eight months here are a choice.
+
+### C5. A parasite of the parasite
+
+Of 432 dead ants in five Brazilian graveyards, Andersen et al. (2012) found 55.4% overgrown by other fungi and only 6.5% with a ripe stalk, and none of 15 ripe ones they watched in the field let go of a spore. Their model of the counts has 1.42 new dead ants for every one that gets ripe. In Thailand, 30 of 31 dead ants followed for eighteen months ended up overgrown.
+
+In the engine a dead ant is taken with a small chance every day, a tenth of it once the stalk is ripe (the paper's model has 0.55 against 0.057 for the two stages). Here that chance is turned down and up. Means of 8 forests over 20 years, with the dead that hang counted once a month:
+
+```bash
+cargo run --release -p cordyceps-hyper
+```
+
+| The other fungus | Dead a year | Fewest ants | Taken in the end | Hanging: growing | Ripe | Spent | Taken | Dried |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | 732 | 442 | 0% | 21% | 48% | 31% | 0% | 0% |
+| A quarter | 266 | 484 | 42% | 10% | 21% | 11% | 58% | 0% |
+| Half | 139 | 486 | 50% | 9% | 17% | 8% | 66% | 0% |
+| As usual | 37 | 488 | 56% | 8% | 14% | 7% | 71% | 0% |
+| Twice | 15 | 488 | 63% | 6% | 11% | 5% | 77% | 0% |
+| Four times | 5 | 489 | 79% | 4% | 6% | 2% | 87% | 0% |
+| As usual, blind to crowds | 479 | 454 | 32% | 11% | 27% | 15% | 47% | 0% |
+| In the field | | | | 25% | 6.5% | | 55% | 13% |
+
+The field row is the Brazilian count: fresh or with a stalk growing, with a ripe stalk, overgrown, and damaged with nothing growing.
+
+Nothing else in the model holds the ant fungus down as much. Without the other fungus it kills twenty times as many ants, 732 a year from a nest of 500, and the colony still lives. With four times the usual it is hardly there. At the usual setting the dead that hang look roughly like the Brazilian count, most of them overgrown and few ripe, with too many ripe ones and none dried.
+
+The last row but one is the warning. "Blind to crowds" takes out the rule that another fungus finds a dead ant sooner the more dead hang around her, and the ant fungus then kills thirteen times as many. That rule is a guess of this model. No paper read for it says it, and the balance the other experiments show rests on it.
+
+---
+
 ## Adding a new idea
 
-1. Copy an existing crate from `ideas/mycelium/` or `ideas/lichen/`.
-2. Depend only on the engine it is about: `mycorust-mycelium` or `mycorust-lichen` (and `rand` if you need a seeded RNG, `rayon` if you run many simulations at once).
+1. Copy an existing crate from `ideas/mycelium/`, `ideas/lichen/` or `ideas/cordyceps/`.
+2. Depend only on the engine it is about: `mycorust-mycelium`, `mycorust-lichen` or `mycorust-cordyceps` (and `rand` if you need a seeded RNG, `rayon` if you run many simulations at once).
 3. Add the member path to the root `Cargo.toml` workspace list.
 4. Keep the interactive UI out of the experiment — if you need pictures, write SVG/CSV from core state, or drive the existing headless API.
 5. Seed the RNG (`StdRng::seed_from_u64`) so a run can be repeated, and turn on `record_graph` when the question is about the network's shape rather than its living tips.

@@ -12,6 +12,8 @@ mod camera;
 #[cfg(feature = "ui")]
 mod controls;
 #[cfg(feature = "ui")]
+mod cordyceps_ui;
+#[cfg(feature = "ui")]
 mod lichen_ui;
 #[cfg(feature = "ui")]
 mod map_image;
@@ -56,7 +58,7 @@ struct Args {
     #[arg(long, value_name = "FILE", conflicts_with = "config")]
     load: Option<String>,
 
-    /// Simulation steps to run before starting. With --lichen a step is a day
+    /// Simulation steps to run before starting. With --lichen and --cordyceps a step is a day
     #[arg(long, value_name = "STEPS", default_value_t = 0)]
     warmup: usize,
 
@@ -76,6 +78,11 @@ struct Args {
         conflicts_with_all = ["headless", "config", "load"]
     )]
     lichen: Option<String>,
+
+    /// Watch an ant colony with cordyceps in it instead of a mycelium
+    #[cfg(feature = "ui")]
+    #[arg(long, conflicts_with_all = ["headless", "config", "load", "scenario", "lichen"])]
+    cordyceps: bool,
 
     /// Cells along the longer side of a map read from a picture
     #[cfg(feature = "ui")]
@@ -149,6 +156,15 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         let conf = lichen_ui::window_conf(&garden);
         let window = lichen_ui::lichen_main(garden, rng, args.screenshot_after);
         macroquad::Window::from_config(conf, window);
+        return Ok(());
+    }
+
+    #[cfg(feature = "ui")]
+    if args.cordyceps {
+        let mut forest = cordyceps_ui::forest(&mut rng);
+        forest.live_days(args.warmup as u32, &mut rng);
+        let window = cordyceps_ui::cordyceps_main(forest, rng, args.screenshot_after);
+        macroquad::Window::from_config(cordyceps_ui::window_conf(), window);
         return Ok(());
     }
 

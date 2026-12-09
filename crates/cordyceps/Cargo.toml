@@ -1,0 +1,14 @@
+[package]
+name = "mycorust-cordyceps"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Headless cordyceps engine: a fungus that lives in the foragers of an ant colony and kills them where its spores will fall on others"
+
+[dependencies]
+mycorust-world.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+rand = { workspace = true, features = ["std", "std_rng"] }

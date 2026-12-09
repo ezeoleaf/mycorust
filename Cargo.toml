@@ -4,6 +4,7 @@ members = [
     "crates/world",
     "crates/mycelium",
     "crates/lichen",
+    "crates/cordyceps",
     "crates/mycorust",
     "crates/mycorust-wasm",
     "ideas/mycelium/climate",
@@ -24,6 +25,11 @@ members = [
     "ideas/lichen/soil",
     "ideas/lichen/recovery",
     "ideas/lichen/farms",
+    "ideas/cordyceps/graveyards",
+    "ideas/cordyceps/home",
+    "ideas/cordyceps/height",
+    "ideas/cordyceps/chronic",
+    "ideas/cordyceps/hyper",
 ]
 default-members = ["crates/mycorust", "crates/mycelium"]
 
@@ -37,6 +43,7 @@ license = "MIT"
 mycorust-world = { path = "crates/world" }
 mycorust-mycelium = { path = "crates/mycelium" }
 mycorust-lichen = { path = "crates/lichen" }
+mycorust-cordyceps = { path = "crates/cordyceps" }
 # `std`-free by default so the core also builds for wasm32-unknown-unknown.
 rand = { version = "0.8", default-features = false }
 rayon = "1.8"

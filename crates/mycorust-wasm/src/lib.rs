@@ -4,10 +4,11 @@
 //! exports of its garden and reads what it draws straight out of linear
 //! memory. The module imports nothing, so the seed has to come from the page.
 //!
-//! One garden of each kind lives in the module: the mycelium behind `myco_*`
-//! and the lichens behind `lichen_*`. `<garden>_render` copies a garden's
-//! state into render buffers of `f32` records; `<garden>_<buffer>_ptr` and
-//! `<garden>_<buffer>_len` (a record count) locate them. A pointer is good
+//! One garden of each kind lives in the module: the mycelium behind `myco_*`,
+//! the lichens behind `lichen_*` and the cordyceps behind `cordyceps_*`.
+//! `<garden>_render` copies a garden's state into render buffers of `f32`
+//! records; `<garden>_<buffer>_ptr` and `<garden>_<buffer>_len` (a record
+//! count) locate them. A pointer is good
 //! until the next call that is not a `_ptr`/`_len` getter: any other call may
 //! move a buffer or grow the memory, which detaches every JavaScript view of
 //! it.
@@ -28,5 +29,6 @@ macro_rules! buffers {
     )*};
 }
 
+mod cordyceps;
 mod lichen;
 mod mycelium;

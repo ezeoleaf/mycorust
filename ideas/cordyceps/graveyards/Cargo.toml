@@ -1,0 +1,11 @@
+[package]
+name = "cordyceps-graveyards"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Where on the forest floor the ants the fungus kills end up, and how close together"
+
+[dependencies]
+mycorust-cordyceps.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }
