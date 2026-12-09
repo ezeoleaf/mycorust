@@ -8,7 +8,7 @@ use external_rand::rngs::StdRng;
 use macroquad::prelude::*;
 
 use crate::visualization::GridTexture;
-use mycorust_core::transit::{Measures, Phase, Scenario, TransitNetwork, TransitRun};
+use mycorust_mycelium::transit::{Measures, Phase, Scenario, TransitNetwork, TransitRun};
 
 /// Side of the map on screen, in pixels, whatever the size of its grid.
 const MAP_PIXELS: f32 = 800.0;
@@ -171,8 +171,8 @@ pub async fn transit_main(mut run: TransitRun, mut rng: StdRng, screenshot_after
         }
     });
 
-    let rail = run.scenario.rail_network();
-    let tree = run.scenario.spanning_tree();
+    let rail = TransitNetwork::railways(&run.scenario);
+    let tree = TransitNetwork::spanning_tree(&run.scenario);
     let mut scores = Scores::new(&tree, &rail);
     let mut trails = TrailLayer::new(&run.scenario);
     let mut view = View {

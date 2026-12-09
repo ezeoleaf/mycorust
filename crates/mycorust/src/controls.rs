@@ -2,7 +2,7 @@ use ::rand as external_rand;
 use external_rand::Rng;
 use macroquad::prelude::*;
 
-use mycorust_core::simulation::Simulation;
+use mycorust_mycelium::simulation::Simulation;
 
 pub struct ControlText {
     pub text: &'static str,

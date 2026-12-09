@@ -592,6 +592,73 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2874a2af47a2325c2001a6e6fad9b16a53b802102b528163885171cf92b15976"
 
 [[package]]
+name = "lichen-air"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "mycorust-world",
+ "rand",
+]
+
+[[package]]
+name = "lichen-dating"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
+name = "lichen-farms"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "mycorust-world",
+ "rand",
+]
+
+[[package]]
+name = "lichen-partners"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
+name = "lichen-recovery"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
+name = "lichen-soil"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "mycorust-mycelium",
+ "rand",
+]
+
+[[package]]
+name = "lichen-territory"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
+name = "lichen-wetdry"
+version = "0.1.0"
+dependencies = [
+ "mycorust-lichen",
+ "rand",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -694,7 +761,8 @@ dependencies = [
  "clap",
  "image",
  "macroquad",
- "mycorust-core",
+ "mycorust-lichen",
+ "mycorust-mycelium",
  "rand",
  "serde",
  "serde_json",
@@ -706,7 +774,7 @@ dependencies = [
 name = "mycorust-benchmark"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -714,7 +782,7 @@ dependencies = [
 name = "mycorust-climate"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -722,25 +790,15 @@ dependencies = [
 name = "mycorust-compression"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
-]
-
-[[package]]
-name = "mycorust-core"
-version = "0.1.0"
-dependencies = [
- "rand",
- "serde",
- "serde_json",
- "serde_yaml_ng",
 ]
 
 [[package]]
 name = "mycorust-ethics"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -748,7 +806,7 @@ dependencies = [
 name = "mycorust-evolution"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
  "rayon",
 ]
@@ -757,7 +815,7 @@ dependencies = [
 name = "mycorust-generative"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -765,7 +823,15 @@ dependencies = [
 name = "mycorust-infrastructure"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
+ "rand",
+]
+
+[[package]]
+name = "mycorust-lichen"
+version = "0.1.0"
+dependencies = [
+ "mycorust-world",
  "rand",
 ]
 
@@ -773,15 +839,26 @@ dependencies = [
 name = "mycorust-materials"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
+]
+
+[[package]]
+name = "mycorust-mycelium"
+version = "0.1.0"
+dependencies = [
+ "mycorust-world",
+ "rand",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
 ]
 
 [[package]]
 name = "mycorust-routing"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -789,7 +866,7 @@ dependencies = [
 name = "mycorust-sound"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-mycelium",
  "rand",
 ]
 
@@ -797,8 +874,19 @@ dependencies = [
 name = "mycorust-wasm"
 version = "0.1.0"
 dependencies = [
- "mycorust-core",
+ "mycorust-lichen",
+ "mycorust-mycelium",
  "rand",
+]
+
+[[package]]
+name = "mycorust-world"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
 ]
 
 [[package]]

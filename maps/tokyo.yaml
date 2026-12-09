@@ -55,6 +55,15 @@ towns:
   - {name: Ashikaga, lat: 36.341, lon: 139.450}
   - {name: Kashima, lat: 35.966, lon: 140.645}
 
+# Three districts east of Tokyo that live by farming, each standing for one
+# large livestock farm. Only the lichens mind them: a farm leaves ammonia in
+# the air around it. That these places farm is real; how much livestock they
+# keep was not looked up.
+farms:
+  - {name: Asahi, lat: 35.717, lon: 140.650}
+  - {name: Hokota, lat: 36.159, lon: 140.516}
+  - {name: Omitama, lat: 36.239, lon: 140.353}
+
 # The land as one polygon of [longitude, latitude], clockwise from the
 # north-west. The inland sides run well outside the map.
 coast:

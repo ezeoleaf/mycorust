@@ -159,6 +159,64 @@ h3 {
   color: #2b221c;
 }
 
+/* The two gardens on the home page: a card each, the whole of it a link */
+.gardens {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 30px;
+}
+
+.garden {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--cream);
+  text-decoration: none;
+}
+
+.garden:hover {
+  border-color: var(--stem);
+  color: var(--cream);
+}
+
+.garden img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.garden div {
+  padding: 16px 18px 18px;
+}
+
+.garden h2 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  font-size: 1.4rem;
+}
+
+.garden p {
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+.garden .go {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--leaf);
+  font-weight: 800;
+}
+
+.garden:hover .go {
+  color: var(--stem);
+}
+
 code,
 pre,
 kbd {
@@ -365,7 +423,8 @@ footer {
 }
 
 @media (max-width: 640px) {
-  .pair {
+  .pair,
+  .gardens {
     grid-template-columns: 1fr;
   }
 

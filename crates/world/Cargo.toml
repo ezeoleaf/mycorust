@@ -1,0 +1,13 @@
+[package]
+name = "mycorust-world"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "The ground the engines share: grids, weather and seasons, and map files"
+
+[dependencies]
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true

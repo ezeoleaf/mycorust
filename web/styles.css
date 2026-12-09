@@ -44,6 +44,10 @@ body[data-season="winter"] {
   background: radial-gradient(1100px 760px at 50% 10%, #8aa4b8 0%, #24343c 50%, #0e1418 100%);
 }
 
+body[data-garden="lichen"] {
+  background: radial-gradient(1100px 760px at 50% 40%, #222b27 0%, #121815 55%, #0b0f0d 100%);
+}
+
 .grain,
 .sky-wash {
   pointer-events: none;
@@ -128,6 +132,16 @@ h1 {
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25), 0 10px 22px rgba(0, 0, 0, 0.4);
 }
 
+h1 a {
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+h1 a:hover {
+  color: var(--stem);
+}
+
 .tagline,
 .hint {
   margin: 6px 0 0;
@@ -162,7 +176,7 @@ h1 {
   height: 100%;
 }
 
-#soil {
+.stage canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -215,6 +229,35 @@ button.pill {
   appearance: none;
   font-family: inherit;
   cursor: pointer;
+}
+
+/* What a tap leaves in the lichen garden; the pressed one is the one in hand */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pick b {
+  opacity: 0.75;
+}
+
+.pick[aria-pressed="true"] {
+  background: rgba(243, 234, 215, 0.2);
+  border-color: var(--cream);
+}
+
+.pick:focus-visible {
+  outline: 3px solid var(--leaf);
+  outline-offset: 2px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(244, 228, 200, 0.35);
 }
 
 .actions {

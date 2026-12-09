@@ -1,0 +1,11 @@
+[package]
+name = "lichen-dating"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Telling the age of a surface from its largest lichen, and how wrong that goes"
+
+[dependencies]
+mycorust-lichen.workspace = true
+rand = { workspace = true, features = ["std", "std_rng"] }

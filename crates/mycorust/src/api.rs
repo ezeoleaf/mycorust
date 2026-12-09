@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use ::rand::rngs::StdRng;
-use mycorust_core::config::SimulationConfig;
-use mycorust_core::simulation::Simulation;
+use mycorust_mycelium::config::SimulationConfig;
+use mycorust_mycelium::simulation::Simulation;
 
 /// Most steps a single `POST /step` may run.
 const MAX_STEPS_PER_REQUEST: usize = 10_000;

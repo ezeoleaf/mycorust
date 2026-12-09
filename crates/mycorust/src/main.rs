@@ -2,8 +2,8 @@ use ::rand as external_rand;
 use clap::Parser;
 use external_rand::rngs::StdRng;
 use external_rand::SeedableRng;
-use mycorust_core::config::SimulationConfig;
-use mycorust_core::simulation::Simulation;
+use mycorust_mycelium::config::SimulationConfig;
+use mycorust_mycelium::simulation::Simulation;
 
 mod api;
 
@@ -11,6 +11,8 @@ mod api;
 mod camera;
 #[cfg(feature = "ui")]
 mod controls;
+#[cfg(feature = "ui")]
+mod lichen_ui;
 #[cfg(feature = "ui")]
 mod map_image;
 #[cfg(feature = "ui")]
@@ -54,23 +56,30 @@ struct Args {
     #[arg(long, value_name = "FILE", conflicts_with = "config")]
     load: Option<String>,
 
-    /// Simulation steps to run before starting
+    /// Simulation steps to run before starting. With --lichen a step is a day
     #[arg(long, value_name = "STEPS", default_value_t = 0)]
     warmup: usize,
 
     /// Grow a transport network between the towns of a map instead of the usual simulation. MAP is a built-in map (tokyo), a map file (see maps/README.md) or a picture of a map
     #[cfg(feature = "ui")]
-    #[arg(long, value_name = "MAP", conflicts_with_all = ["headless", "config", "load"])]
+    #[arg(long, value_name = "MAP", group = "map", conflicts_with_all = ["headless", "config", "load"])]
     scenario: Option<String>,
 
-    /// Cells along the longer side of a map read from a picture
+    /// Grow lichens instead of a mycelium: on a boulder made for it, or with MAP on the land of a map (as for --scenario), where every town dirties the air
     #[cfg(feature = "ui")]
     #[arg(
         long,
-        value_name = "CELLS",
-        default_value_t = 200,
-        requires = "scenario"
+        value_name = "MAP",
+        num_args = 0..=1,
+        default_missing_value = "",
+        group = "map",
+        conflicts_with_all = ["headless", "config", "load"]
     )]
+    lichen: Option<String>,
+
+    /// Cells along the longer side of a map read from a picture
+    #[cfg(feature = "ui")]
+    #[arg(long, value_name = "CELLS", default_value_t = 200, requires = "map")]
     map_size: usize,
 
     /// Write the map of --scenario to a map file, then exit. A picture becomes a file to name the towns in
@@ -100,7 +109,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(feature = "ui")]
     if let Some(map) = args.scenario.as_deref() {
-        use mycorust_core::transit::{Phase, TransitRun};
+        use mycorust_mycelium::transit::{Phase, TransitRun};
 
         let scenario = map_image::open_map(map, args.map_size)?;
         if let Some(path) = args.save_map.as_deref() {
@@ -123,6 +132,22 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         }
         let conf = transit_ui::window_conf(&transit.scenario);
         let window = transit_ui::transit_main(transit, rng, args.screenshot_after);
+        macroquad::Window::from_config(conf, window);
+        return Ok(());
+    }
+
+    #[cfg(feature = "ui")]
+    if let Some(map) = args.lichen.as_deref() {
+        let mut garden = if map.is_empty() {
+            lichen_ui::Garden::boulder(&mut rng)
+        } else {
+            lichen_ui::Garden::on_map(map_image::open_map(map, args.map_size)?)
+        };
+        for _ in 0..args.warmup {
+            garden.community.step(&mut rng);
+        }
+        let conf = lichen_ui::window_conf(&garden);
+        let window = lichen_ui::lichen_main(garden, rng, args.screenshot_after);
         macroquad::Window::from_config(conf, window);
         return Ok(());
     }
